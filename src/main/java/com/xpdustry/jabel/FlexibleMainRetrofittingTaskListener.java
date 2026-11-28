@@ -1,26 +1,25 @@
 package com.xpdustry.jabel;
 
-import java.util.*;
-
-import javax.tools.JavaFileObject;
-
 import com.sun.source.util.TaskEvent;
 import com.sun.source.util.TaskListener;
 import com.sun.tools.javac.code.*;
+import com.sun.tools.javac.code.Symbol.*;
+import com.sun.tools.javac.code.Type.ArrayType;
+import com.sun.tools.javac.code.Type.MethodType;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.JCTree.*;
+import com.sun.tools.javac.tree.TreeInfo;
 import com.sun.tools.javac.tree.TreeMaker;
 import com.sun.tools.javac.util.*;
-import com.sun.tools.javac.util.List;
 
 
 /**
- * Will adapts flexible entry points ({@code void main();, void main(String[]);, static void main();,
- * static void main(String[])}) by attempting to create a bridge.
+ * Will adapts flexible entry points by creating a bridge.
+ * These can be static or instance method, with or without arguments, and package-protected,
+ * protected or public.
  * <p>
- * This is pretty limited as non-static main entry points with arguments cannot be adapted, due to a
- * signature duplication with the static one.
- * <p>
+ * Some cases are limited, like a non-static main with arguments cannot be adapted,
+ * because it can conflict with with the static one, by a signature duplication. <br>
  * Moreover, classes containing multiple entry points with ones that are private,
  * will not work properly on older JVMs. <br>
  * For example this code:
@@ -30,49 +29,21 @@ import com.sun.tools.javac.util.List;
  *   private static void main(String[] args) {}
  * }
  * }</pre>
- * The first main method will be selected by Java 25's JVM, because the standard one is private,
+ * The first main method will be selected by the Java 25's JVM, because the standard one is private,
  * whereas on an older JVM, an error will be displayed. <br>
- * And Jabel cannot create a bridge for the first main, because there would be a signature duplication
+ * And Jabel cannot create a bridge for the first one, because there would be a signature duplication
  * with the second declared main.
  */
 public class FlexibleMainRetrofittingTaskListener implements TaskListener {
   // region compiler compatibility
 
-  // Because JCDiagnostic.DiagnosticInfo and ResourceBundle doesn't exists in JDK 8
-  private static class WarnMaker {
-    static void init(Context context) {
-      // Proper way to make warnings
-      JavacMessages.instance(context).add(locale -> new ResourceBundle() {
-        final Map<String, String> keys = new HashMap<>(2);
-        {
-          // Act like it's linting
-          keys.put(
-            "jabel.warn.possible.signature.duplication",
-            "[jabel] possible entry point cannot be adapted due to a signature duplication. " +
-            "''{0}'' cannot therefore be used as an entry point in a JVM bellow Java25."
-          );
-          keys.put(
-            "jabel.warn.no.default.constructor.found",
-            "[jabel] possible entry point cannot be adapted because no instanciable default constructor was found. " +
-            "''{0}'' cannot therefore be used as an entry point in a JVM bellow Java25."
-          );
-        }
-
-        @Override
-        protected Object handleGetObject(String key) {
-          return keys.get(key);
-        }
-
-        @Override
-        public Enumeration<String> getKeys() {
-          return Collections.enumeration(keys.keySet());
-        }
-      });
-    }
-
-    static JCDiagnostic.DiagnosticInfo make(String key, Object arg) {
-      return new JCDiagnostic.Warning("jabel", key, arg);
-    }
+  /** The Scope API is different below Java 9. */
+  public static final boolean UNSUPPORTED;
+  static {
+    boolean b = false;
+    try { b = Symbol.class.getMethod("members").getReturnType() == Scope.class; }
+    catch (Exception ignored) {}
+    UNSUPPORTED = b;
   }
 
   // end region
@@ -81,140 +52,137 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
   protected final TreeMaker make;
   protected final Names names;
   protected final Symtab syms;
+  protected final Types types;
   protected final Log log;
   protected final JCDiagnostic.Factory diagFactory;
-  protected final Name mainName;
+  protected final Name main, args;
+  protected final Type stringArray;
 
   FlexibleMainRetrofittingTaskListener(Context context) {
     make = TreeMaker.instance(context);
     names = Names.instance(context);
     syms = Symtab.instance(context);
+    types = Types.instance(context);
     log = Log.instance(context);
     diagFactory = JCDiagnostic.Factory.instance(context);
-    mainName = names.fromString("main"); //syms.main;
-
-    try { WarnMaker.init(context); }
-    catch (Throwable ignored) {}
+    main = names.fromString("main"); //syms.main;
+    args = names.fromString("args");
+    stringArray = new ArrayType(syms.stringType, syms.arrayClass);
   }
 
   @Override
   public void started(TaskEvent e) {
-    if (e.getKind() != TaskEvent.Kind.ENTER) return;
+    if (UNSUPPORTED || e.getKind() != TaskEvent.Kind.ANALYZE) return;
     if (!(e.getCompilationUnit() instanceof JCCompilationUnit)) return;
-    JCCompilationUnit jcu = (JCCompilationUnit)e.getCompilationUnit();
-    JavaFileObject old = log.useSource(jcu.sourcefile);
 
-    for (JCTree def : jcu.defs) {
-      if (!(def instanceof JCClassDecl)) continue;
-      transformClass((JCClassDecl)def);
+    for (JCTree def : ((JCCompilationUnit)e.getCompilationUnit()).defs) {
+      if (def instanceof JCClassDecl && ((JCClassDecl)def).sym == e.getTypeElement())
+        transformClass((JCClassDecl)def);
     }
-
-    log.useSource(old);
   }
 
   @Override
   public void finished(TaskEvent e) {}
 
-  public void transformClass(JCClassDecl classDecl) {
-    make.at(classDecl.pos);
+  public void transformClass(JCClassDecl tree) {
+    ClassSymbol c = tree.sym;
+    MethodSymbol main = findMain(c, true);
 
-    // Slots: [0]=static+args, [1]=static, [2]=instance+args, [3]=instance
-    JCMethodDecl[] mains = new JCMethodDecl[4];
-    boolean canInstanciate = false, hasConstructor = false;
-    int ep = mains.length;
-
-    for (JCTree def : classDecl.defs) {
-      if (!(def instanceof JCMethodDecl)) continue;
-      JCMethodDecl method = (JCMethodDecl)def;
-
-      if (!isMain(method)) {
-        if (method.name == names.init) {
-          hasConstructor = true;
-          if (!isPrivate(method) && method.params.isEmpty()) canInstanciate = true;
-        }
-        continue;
+    if (main != null) {
+      // An instance one with arguments cannot be bridged, even inherited
+      if (!main.isStatic()) {
+        if (isInstantiable(c)) warn(tree, main);
+      // Make the existing one public
+      } else if (main.owner == c) {
+        main.flags_field = main.flags_field & ~Flags.PROTECTED | Flags.PUBLIC;
       }
-
-      int slot = (isStatic(method) ? 0 : 2) | (method.params.isEmpty() ? 1 : 0);
-      if (mains[slot] != null) continue;
-      mains[slot] = method;
-      if (slot < ep && !isPrivate(method)) ep = slot;
+      return;
     }
 
-    // To avoid a signature duplication
-    if (mains[0] == null && mains[2] != null) ep = 2;
+    main = findMain(c, false);
+    // An inherited static main already has the bridge of its class
+    if (main == null || main.isStatic() && main.owner != c) return;
+    MethodSymbol other = getMain(c, true, true);
+    if (other == null) {
+      if (main.isStatic() || isInstantiable(c)) addBridge(tree, main);
+    } else if ((other.flags() & Flags.SYNTHETIC) == 0) warn(tree, main); // Ignore existing bridges
+  }
 
-    switch (ep) {
-      case 1:
-        addMainBridge(classDecl, false);
-        break;
-      case 2:
-        warn(mains[ep], "possible.signature.duplication", classDecl.name);
-        break;
-      case 3:
-        if (canInstanciate || !hasConstructor) addMainBridge(classDecl, true);
-        else warn(mains[ep], "no.default.constructor.found", classDecl.name);
+  /**
+   * Finds the main method in the class, in its interfaces, then in its super class.
+   * Ignores the private ones and existing bridges.
+   */
+  public MethodSymbol findMain(ClassSymbol c, boolean withArgs) {
+    for (Type t = c.type; t.hasTag(TypeTag.CLASS); t = types.supertype(t)) {
+      MethodSymbol main = getMain(t.tsym, withArgs, false);
+      if (main != null) return main;
+      for (Type i : types.closure(t)) {
+        if (!i.isInterface()) continue;
+        main = getMain(i.tsym, withArgs, false);
+        if (main != null && (main.flags() & Flags.DEFAULT) != 0) return main;
+      }
     }
+    return null;
   }
 
-  public boolean isPrivate(JCMethodDecl m) {
-    return (m.mods.flags & Flags.PRIVATE) != 0;
-  }
-
-  public boolean isStatic(JCMethodDecl m) {
-    return (m.mods.flags & Flags.STATIC) != 0;
-  }
-
-  private void warn(JCMethodDecl method, String key, Object arg) {
-    try { log.report(diagFactory.create(log.currentSource(), method, WarnMaker.make(key, arg))); }
-    catch (NoClassDefFoundError ignored) {} // At this point nothing can be patched, so we don't care at all
-  }
-
-  public boolean isMain(JCMethodDecl method) {
-    if (mainName != method.name) return false;
-    if (!(method.restype instanceof JCPrimitiveTypeTree)) return false;
-    if (((JCPrimitiveTypeTree)method.restype).typetag != TypeTag.VOID) return false;
-    if (method.params.isEmpty()) return true;
-    if (method.params.size() != 1) return false;
-    JCTree vartype = method.params.head.vartype;
-    if (!(vartype instanceof JCArrayTypeTree)) return false;
-    // TODO find a better way?
-    switch (((JCArrayTypeTree)vartype).getType().toString()) {
-      case "java.lang.String":
-      case "String":
-        return true;
-      default:
-        return false;
+  /** @param all include the private main and existing bridges. */
+  public MethodSymbol getMain(TypeSymbol owner, boolean withArgs, boolean all) {
+    for (Symbol s : owner.members().getSymbolsByName(main)) {
+      if (!(s instanceof MethodSymbol)) continue;
+      if (!all && (s.flags() & (Flags.PRIVATE | Flags.SYNTHETIC)) != 0) continue;
+      if (!s.type.getReturnType().hasTag(TypeTag.VOID)) continue;
+      List<Type> params = s.type.getParameterTypes();
+      if (withArgs ? params.size() == 1 && types.isSameType(params.head, stringArray) : params.isEmpty())
+        return (MethodSymbol)s;
     }
+    return null;
   }
 
-  /** If {@code toLocalMain} is {@code true}, a zero-arg constructor must be present. */
-  public JCMethodDecl makeMainBridge(JCClassDecl classDecl, boolean toLocalMain) {
-    return make.MethodDef(
-      make.Modifiers(Flags.PUBLIC | Flags.STATIC),
-      mainName,
-      make.TypeIdent(TypeTag.VOID),
-      List.nil(),
-      List.of(make.VarDef(
-        make.Modifiers(Flags.PARAMETER), names.fromString("args"),
-        make.TypeArray(make.Type(syms.stringType)), null
-      )),
-      List.nil(),
+  public boolean isInstantiable(ClassSymbol c) {
+    if ((c.flags() & (Flags.ABSTRACT | Flags.ENUM)) != 0) return false;
+    for (Symbol s : c.members().getSymbolsByName(names.init)) {
+      if (s.type.getParameterTypes().isEmpty() && (s.flags() & Flags.PRIVATE) == 0) return true;
+    }
+    return false;
+  }
+
+  public void addBridge(JCClassDecl tree, MethodSymbol method) {
+    MethodSymbol bridge = new MethodSymbol(
+      Flags.PUBLIC | Flags.STATIC | Flags.SYNTHETIC,
+      main,
+      new MethodType(List.of(stringArray), syms.voidType, List.nil(), syms.methodClass),
+      tree.sym
+    );
+    VarSymbol param = new VarSymbol(Flags.PARAMETER, args, stringArray, bridge);
+    param.pos = tree.pos; // Else Flow.AssignAnalyzer will not track it
+    bridge.params = List.of(param);
+    tree.sym.members().enter(bridge);
+
+    make.at(tree.pos);
+    tree.defs = tree.defs.append(make.MethodDef(
+      bridge,
       make.Block(0, List.of(make.Exec(make.Apply(
         List.nil(),
-        toLocalMain ? make.Select(
-          make.NewClass(null, List.nil(), make.Ident(classDecl.name), List.nil(), null),
-          mainName
-        ) : make.Select(make.Ident(classDecl.name), mainName),
+        method.isStatic()
+          ? make.Ident(main)
+          : make.Select(
+              make.NewClass(null, List.nil(), make.QualIdent(tree.sym), List.nil(), null),
+              main
+            ),
         List.nil()
-      )))),
-      null
-    );
+      ))))
+    ));
   }
 
-  /** Creates a main bridge in the specified class. */
-  public void addMainBridge(JCClassDecl classDecl, boolean toLocalMain) {
-    classDecl.defs = classDecl.defs.append(makeMainBridge(classDecl, toLocalMain));
+  private void warn(JCClassDecl tree, MethodSymbol main) {
+    log.report(diagFactory.warning(
+      null,
+      new DiagnosticSource(tree.sym.sourcefile, log),
+      TreeInfo.diagnosticPositionFor(main, tree),
+      "proc.messager",
+      "[jabel] possible entry point cannot be adapted due to a signature duplication. '" +
+      tree.name + "' cannot therefore be used as an entry point in a JVM below Java 25."
+    ));
   }
 
   // end region

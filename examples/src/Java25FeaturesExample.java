@@ -25,13 +25,39 @@
  *     }
  * }
  * </pre>
+ * <p>
+ * <strong>Instance main methods (JEP 512)</strong>
+ * <pre>
+ * // Source (Java 25+):
+ * class Main {
+ *     void main() {}
+ * }
+ * class Child extends Main {}
+ *
+ * // Decompiled (Java 8):
+ * class Main {
+ *     void main() {}
+ *     public static synthetic void main(String[] args) { new Main().main(); }
+ * }
+ * class Child extends Main {
+ *     public static synthetic void main(String[] args) { new Child().main(); }
+ * }
+ * </pre>
  */
 public class Java25FeaturesExample {
     String str;
+    static String launched;
 
     void main() {
         System.out.println("Bridged entry point");
         str = "";
+        launched = getClass().getSimpleName();
+    }
+
+    /** Call via reflection as the bridge is synthetic. */
+    static String launch(Class<?> mainClass) throws ReflectiveOperationException {
+        mainClass.getMethod("main", String[].class).invoke(null, (Object)new String[0]);
+        return launched;
     }
 
     static class Parent {
@@ -96,3 +122,6 @@ public class Java25FeaturesExample {
         }
     }
 }
+
+// Inherits the instance main, and must be top-level to be launched
+class MainChild extends Java25FeaturesExample {}

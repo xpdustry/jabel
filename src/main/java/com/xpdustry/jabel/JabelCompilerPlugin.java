@@ -87,7 +87,7 @@ public class JabelCompilerPlugin implements Plugin {
   }
 
   static void forceSourceFeatures() {
-    // We cannot easily force features bellow Java 10.35
+    // We cannot easily force features below Java 10.35
     try { Class.forName("com.sun.tools.javac.code.Source$Feature"); }
     catch (Throwable ignored) { return; }
 
@@ -119,10 +119,10 @@ public class JabelCompilerPlugin implements Plugin {
   }
 
   /**
-   * Several compiler components caches {@link Source.Feature#allowedInSource()} results. <br>
+   * Several compiler components cache {@link Source.Feature#allowedInSource()} results. <br>
    * Since these objects may be created <em>before</em> Jabel,
    * this method will try to force all {@code allow*} fields to {@code true}. <br>
-   * Excepts for {@code allowModules}, because the module system is not yet supported.
+   * Except for {@code allowModules}, because the module system is not yet supported.
    */
   static void patchCachedFeatures(Context context) {
     Object[] comps = {
@@ -160,7 +160,7 @@ public class JabelCompilerPlugin implements Plugin {
 
   static boolean patchPreview(Context context) {
     try { Class.forName("com.sun.tools.javac.code.Preview"); }
-    catch (Throwable ignored) { return false; } // The class doesn't exists bellow Java 11.10
+    catch (Throwable ignored) { return false; } // The class doesn't exist below Java 11.10
 
     try {
       // Enable preview features

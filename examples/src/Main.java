@@ -80,6 +80,15 @@ class Main {
             System.err.println("Implicit classes error: " + e.toString());
             return;
         }
+        // An inherited one runs with an instance of the launched class
+        try {
+            String launched = Java25FeaturesExample.launch(MainChild.class);
+            if (!MainChild.class.getSimpleName().equals(launched)) throw new IllegalStateException(launched);
+            System.out.println("Inherited instance main launched with: " + launched);
+        } catch (Exception e) {
+            System.err.println("Inherited instance main error: " + e.toString());
+            return;
+        }
 
         System.out.println("\n=== All features work! ===");
     }
