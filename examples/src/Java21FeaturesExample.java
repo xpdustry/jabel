@@ -56,8 +56,13 @@
  * // Decompiled (Java 8):
  * if (obj instanceof Point) {
  *     Point p = (Point) obj;
- *     int x = p.x();
- *     int y = p.y();
+ *     int x, y;
+ *     try {
+ *         x = p.x();
+ *         y = p.y();
+ *     } catch (Throwable t) {
+ *         throw new RuntimeException(t.toString(), t);
+ *     }
  *     return x + y;
  * }
  * </pre>
@@ -70,7 +75,7 @@
  * } // always true for non-null
  *
  * // Decompiled (Java 8):
- * if (str != null) {
+ * if (str instanceof CharSequence) {
  *     CharSequence cs = str;
  * }
  * </pre>

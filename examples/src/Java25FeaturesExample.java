@@ -1,7 +1,7 @@
 // Examples made by Claude Opus 4.6
 
 /**
- * Examples of Java 25 flexible constructors with manual desugaring: <br>
+ * Examples of Java 25 features: <br>
  *
  * <strong>FLEXIBLE_CONSTRUCTORS</strong>
  * <pre>
@@ -14,14 +14,12 @@
  *     }
  * }
  *
- * // Decompiled (Java 8):
+ * // Decompiled (Java 8): (same because jvm always allowed it)
  * class Child extends Parent {
  *     Child(int value) {
- *         super($prologue$0(value));
- *     }
- *     private static int $prologue$0(int value) {
  *         if (value &lt; 0) throw new IllegalArgumentException();
- *         return value * 2;
+ *         int processed = value * 2;
+ *         super(processed);
  *     }
  * }
  * </pre>

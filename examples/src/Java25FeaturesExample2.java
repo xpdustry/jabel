@@ -10,8 +10,8 @@
  * }
  *
  * // Decompiled (Java 8):
- * public class Main {
- *     public static void main(String[] args) {
+ * final class Main {
+ *     public static synthetic void main(String[] args) {
  *         new Main().main();
  *     }
  *     void main() {

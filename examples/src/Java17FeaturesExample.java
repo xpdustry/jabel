@@ -12,7 +12,7 @@
  * public non-sealed class Square extends Shape { }
  *
  * // Decompiled (Java 8):
- * public abstract class Shape { }  // sealed, permits removed
+ * public class Shape { }  // sealed and permits removed
  * public final class Circle extends Shape { }
  * public class Square extends Shape { }  // non-sealed removed
  * </pre>

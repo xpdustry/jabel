@@ -14,7 +14,7 @@ import java.util.List;
  * list.forEach(_ -&gt; count++);
  *
  * // Decompiled (Java 8):
- * for (Object $unused : list) { count++; }
+ * for (String $unused : list) { count++; }
  * try { } catch (Exception $unused) { }
  * list.forEach($unused -&gt; count++);
  * </pre>

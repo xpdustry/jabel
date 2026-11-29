@@ -26,15 +26,15 @@ import java.util.Objects;
  * record Point(int x, int y) { }
  *
  * // Decompiled (Java 8):
- * class Point {
+ * final class Point {
  *     private final int x;
  *     private final int y;
  *     Point(int x, int y) { this.x = x; this.y = y; }
- *     int x() { return x; }
- *     int y() { return y; }
- *     public boolean equals(Object o) { ... }
- *     public int hashCode() { ... }
- *     public String toString() { ... }
+ *     public int x() { return x; }
+ *     public int y() { return y; }
+ *     public final boolean equals(Object o) { ... }
+ *     public final int hashCode() { ... }
+ *     public final String toString() { ... }
  * }
  * </pre>
  */
