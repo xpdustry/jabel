@@ -41,7 +41,7 @@ public class JabelCompilerPlugin implements Plugin {
     removeUnwantedWarnings(context);
 
     task.addTaskListener(new RecordsRetrofittingTaskListener(context));
-    task.addTaskListener(new RecordPatternRetrofittingTaskListener(context));
+    task.addTaskListener(new MatchExceptionRetrofittingTaskListener(context));
     task.addTaskListener(new SwitchRetrofittingTaskListener(context));
     task.addTaskListener(new FlexibleMainRetrofittingTaskListener(context));
     task.addTaskListener(new ImplicitClassesRetrofittingTaskListener(context));

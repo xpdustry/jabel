@@ -1,28 +1,24 @@
 package com.xpdustry.jabel;
 
-import java.util.Iterator;
-import java.util.stream.Stream;
+import java.util.HashSet;
+import java.util.Set;
 
-import javax.lang.model.element.Modifier;
-
-import com.sun.source.tree.ClassTree;
 import com.sun.source.util.TaskEvent;
 import com.sun.source.util.TaskListener;
-import com.sun.source.util.TreeScanner;
 import com.sun.tools.javac.code.*;
-import com.sun.tools.javac.code.Symbol.MethodSymbol;
-import com.sun.tools.javac.tree.JCTree;
+import com.sun.tools.javac.code.Symbol.ClassSymbol;
+import com.sun.tools.javac.tree.*;
 import com.sun.tools.javac.tree.JCTree.*;
-import com.sun.tools.javac.tree.TreeMaker;
 import com.sun.tools.javac.util.*;
 
 
-/** Will generate {@code hashCode()}, {@code equals()} and {@code toString()} methods, and remove {@link Flags#RECORD}. */
+/** Will generate the {@code toString()}, {@code hashCode()} and {@code equals()} methods. */
 public class RecordsRetrofittingTaskListener implements TaskListener {
   protected final TreeMaker make;
   protected final Symtab syms;
   protected final Types types;
   protected final Names names;
+  protected final Set<ClassSymbol> records = new HashSet<>();
 
   public RecordsRetrofittingTaskListener(Context context) {
     make = TreeMaker.instance(context);
@@ -33,338 +29,144 @@ public class RecordsRetrofittingTaskListener implements TaskListener {
 
   @Override
   public void started(TaskEvent e) {
-    if (e.getKind() != TaskEvent.Kind.ENTER) return;
-    new RecordsScanner().scan(e.getCompilationUnit(), false);
+    if (e.getKind() == TaskEvent.Kind.ENTER && e.getCompilationUnit() instanceof JCCompilationUnit) {
+      new TreeScanner() {
+        @Override
+        public void visitClassDef(JCClassDecl tree) {
+          if ((tree.mods.flags & Flags.RECORD) != 0) transformRecord(tree);
+          super.visitClassDef(tree);
+        }
+      }.scan((JCCompilationUnit)e.getCompilationUnit());
+      return;
+    }
+    if (e.getKind() != TaskEvent.Kind.GENERATE || !(e.getTypeElement() instanceof ClassSymbol)) return;
+
+    // Remove the flag to not write it in the files, as ASM cannot read it.
+    ClassSymbol sym = (ClassSymbol)e.getTypeElement();
+    if ((sym.flags_field & Flags.RECORD) == 0) return;
+    sym.flags_field &= ~Flags.RECORD;
+    records.add(sym);
   }
 
-  /** Remove {@link Flags#RECORD} to avoid invalid ASM reading. */
   @Override
   public void finished(TaskEvent e) {
-    if (e.getKind() != TaskEvent.Kind.ANALYZE) return;
-    new RecordsScanner().scan(e.getCompilationUnit(), true);
+    if (e.getKind() != TaskEvent.Kind.GENERATE || !records.remove(e.getTypeElement())) return;
+    // Rewrite flag to not break record patterns
+    ((ClassSymbol)e.getTypeElement()).flags_field |= Flags.RECORD;
   }
 
+  public void transformRecord(JCClassDecl tree) {
+    make.at(tree.pos);
+    // Prevent the implicit "extends java.lang.Record", which doesn't exist in Java 8
+    if (tree.extending == null) tree.extending = make.Type(syms.objectType);
+    List<JCVariableDecl> fields = TreeInfo.recordFields(tree);
 
-  public class RecordsScanner extends TreeScanner<Void, Boolean> {
-    @Override
-    public Void visitClass(ClassTree node, Boolean endPhase) {
-      if ("RECORD".equals(node.getKind().toString())) {
-        JCClassDecl classDecl = (JCClassDecl)node;
-
-        if (endPhase != null && endPhase) {
-          if (classDecl.sym != null) classDecl.sym.flags_field &= ~Flags.RECORD;
-
-        } else {
-          // Prevent implicit "extends java.lang.Record"
-          if (classDecl.extending == null) classDecl.extending = make.Type(syms.objectType);
-          generateToStringIfNeeded(classDecl);
-          generateHashcodeIfNeeded(classDecl);
-          generateEqualsIfNeeded(classDecl);
-        }
+    // "Type[a=" + this.a + ", b=" + this.b + "]"
+    if (!hasMethod(tree, names.toString, List.nil())) {
+      JCExpression value = make.Literal(tree.name + "[");
+      String separator = "";
+      for (JCVariableDecl f : fields) {
+        value = make.Binary(
+          Tag.PLUS,
+          make.Binary(Tag.PLUS, value, make.Literal(separator + f.name + "=")),
+          makeThis(f)
+        );
+        separator = ", ";
       }
-      return super.visitClass(node, endPhase);
+      value = make.Binary(Tag.PLUS, value, make.Literal("]"));
+      addMethod(tree, names.toString, syms.stringType, value, List.nil());
+    }
+
+    // 0 + Boxed.hashCode(this.a) * 31 + Objects.hashCode(this.b) * 31
+    if (!hasMethod(tree, names.hashCode, List.nil())) {
+      JCExpression value = make.Literal(0);
+      for (JCVariableDecl f : fields) {
+        Type type = getPrimitiveType(f);
+        value = make.Binary(
+          Tag.PLUS,
+          make.Binary(Tag.MUL, value, make.Literal(31)),
+          makeCall(
+            make.QualIdent(type != null ? types.boxedClass(type) : syms.objectsType.tsym),
+            names.hashCode,
+            makeThis(f)
+          )
+        );
+      }
+      addMethod(tree, names.hashCode, syms.intType, value, List.nil());
+    }
+
+    // this == o || o instanceof Type && Objects.equals(this.b, ((Type)o).b) && Boxed.compare(this.a, ((Type)o).a) == 0
+    if (!hasMethod(tree, names.equals, List.of(syms.objectType))) {
+      Name o = names.fromString("o"), compare = names.fromString("compare");
+      JCExpression value = make.TypeTest(make.Ident(o), make.Ident(tree.name));
+      for (JCVariableDecl f : fields.reverse()) {
+        Type type = getPrimitiveType(f);
+        value = make.Binary(
+          Tag.AND,
+          value,
+          make.Binary(
+            Tag.EQ,
+            makeCall(
+              make.QualIdent(type != null ? types.boxedClass(type) : syms.objectsType.tsym),
+              type != null ? compare : names.equals,
+              makeThis(f),
+              make.Select(
+                make.Parens(make.TypeCast(make.Ident(tree.name), make.Ident(o))),
+                f.name
+              )
+            ),
+            make.Literal(type != null ? 0 : true)
+          )
+        );
+      }
+      addMethod(
+        tree,
+        names.equals,
+        syms.booleanType,
+        make.Binary(Tag.OR, make.Binary(Tag.EQ, make.Ident(names._this), make.Ident(o)), value),
+        List.of(make.VarDef(make.Modifiers(Flags.PARAMETER), o, make.Type(syms.objectType), null))
+      );
     }
   }
 
-
-  public void generateToStringIfNeeded(JCClassDecl classDecl) {
-    if (containsMethod(classDecl, names.toString)) return;
-    classDecl.defs = classDecl.defs.append(make.MethodDef(
-      new MethodSymbol(
-        Flags.PUBLIC | Flags.FINAL,
-        names.toString,
-        new Type.MethodType(
-          List.nil(),
-          syms.stringType,
-          List.nil(),
-          syms.methodClass
-        ),
-        syms.objectType.tsym
-      ),
-      make.Block(0, generateToString(classDecl))
-    ));
-  }
-
-  public void generateHashcodeIfNeeded(JCClassDecl classDecl) {
-    if (containsMethod(classDecl, names.hashCode)) return;
-    classDecl.defs = classDecl.defs.append(make.MethodDef(
-      new MethodSymbol(
-        Flags.PUBLIC | Flags.FINAL,
-        names.hashCode,
-        new Type.MethodType(
-          List.nil(),
-          syms.intType,
-          List.nil(),
-          syms.methodClass
-        ),
-        syms.objectType.tsym
-      ),
-      make.Block(0, generateHashCode(classDecl))
-    ));
-  }
-
-  public void generateEqualsIfNeeded(JCClassDecl classDecl) {
-    if (containsMethod(classDecl, names.equals)) return;
-    MethodSymbol methodSymbol = new MethodSymbol(
-      Flags.PUBLIC | Flags.FINAL,
-      names.equals,
-      new Type.MethodType(
-        List.of(syms.objectType),
-        syms.booleanType,
-        List.nil(),
-        syms.methodClass
-      ),
-      syms.objectType.tsym
-    );
-    JCMethodDecl methodDecl = make.MethodDef(
-      methodSymbol,
-      make.Block(0, generateEquals(classDecl, methodSymbol.params().head.name))
-    );
-
-    // THIS ONE IS IMPORTANT! Otherwise, Flow.AssignAnalyzer#visitVarDef will have track=false
-    methodDecl.params.head.pos = classDecl.pos;
-    classDecl.defs = classDecl.defs.append(methodDecl);
-  }
-
-  public boolean containsMethod(JCClassDecl classDecl, Name name) {
-    for (Iterator<JCTree> iterator = classDecl.defs.iterator(); iterator.hasNext();) {
-      JCTree next = iterator.next();
-      if (!(next instanceof JCMethodDecl)) continue;
-      JCMethodDecl def = (JCMethodDecl)next;
-      if (def.getName() != name) continue;
-      if (name != names.equals) return true;
-      if (def.params.size() != 1) continue;
-      // TODO find a better way?
-      switch (def.params.head.getType().toString()) {
-        case "java.lang.Object":
-        case "Object":
-          return true;
-        default:
+  public boolean hasMethod(JCClassDecl tree, Name name, List<Type> args) {
+    for (JCTree def : tree.defs) {
+      if (!(def instanceof JCMethodDecl) || ((JCMethodDecl)def).name != name) continue;
+      List<JCVariableDecl> params = ((JCMethodDecl)def).params;
+      List<Type> types = args;
+      for (; params.nonEmpty() && types.nonEmpty(); params = params.tail, types = types.tail) {
+        //FIXME: this does not check for the actual type,
+        //       and will make a fatal error at compilation if another class override the name
+        if (TreeInfo.name(TreeInfo.typeIn(params.head.vartype)) != types.head.tsym.name) break;
       }
+      if (params.isEmpty() && types.isEmpty()) return true;
     }
     return false;
   }
 
-  public Stream<JCVariableDecl> getRecordComponents(JCClassDecl classDecl) {
-    return classDecl.getMembers().stream()
-                    .filter(JCVariableDecl.class::isInstance)
-                    .map(JCVariableDecl.class::cast)
-                    .filter(it -> !it.getModifiers().getFlags().contains(Modifier.STATIC));
+  public Type getPrimitiveType(JCVariableDecl field) {
+    if (!(field.vartype instanceof JCPrimitiveTypeTree)) return null;
+    return syms.typeOfTag[((JCPrimitiveTypeTree)field.vartype).typetag.ordinal()];
   }
 
-  public List<JCStatement> generateToString(JCClassDecl classDecl) {
-    JCExpression stringBuilder = make.NewClass(
-      null,
-      null,
-      make.QualIdent(syms.stringBuilderType.tsym),
-      List.of(make.Literal(classDecl.name + "[")),
-      null
-    );
-
-    for (Iterator<JCVariableDecl> iterator = getRecordComponents(classDecl).iterator(); iterator.hasNext();) {
-      JCVariableDecl fieldDecl = iterator.next();
-      Name fieldName = fieldDecl.name;
-
-      stringBuilder = stringAppend(stringBuilder, make.Literal(fieldName + "="));
-      stringBuilder = stringAppend(stringBuilder, make.Select(make.This(Type.noType), fieldName));
-      if (iterator.hasNext()) stringBuilder = stringAppend(stringBuilder, make.Literal(", "));
-    }
-    stringBuilder = stringAppend(stringBuilder, make.Literal("]"));
-
-    return List.of(make.Return(make.App(make.Select(stringBuilder, names.toString).setType(syms.stringType))));
+  public JCExpression makeThis(JCVariableDecl field) {
+    return make.Select(make.Ident(names._this), field.name);
   }
 
-  private JCMethodInvocation stringAppend(JCExpression builder, JCExpression arg) {
-    return make.App(make.Select(builder, names.append).setType(syms.stringBuilderType), List.of(arg));
+  public JCExpression makeCall(JCExpression site, Name name, JCExpression... args) {
+    return make.Apply(List.nil(), make.Select(site, name), List.from(args));
   }
 
-  public List<JCStatement> generateEquals(JCClassDecl classDecl, Name otherName) {
-    ListBuffer<JCStatement> statements = new ListBuffer<>();
-
-    // if (o == this) return true;
-    statements.add(make.If(
-      make.Binary(
-        Tag.EQ,
-        make.This(Type.noType),
-        make.Ident(otherName)
-      ),
-      make.Return(make.Literal(true)),
+  public void addMethod(JCClassDecl tree, Name name, Type type, JCExpression value, List<JCVariableDecl> args) {
+    tree.defs = tree.defs.append(make.MethodDef(
+      make.Modifiers(Flags.PUBLIC | Flags.FINAL),
+      name,
+      make.Type(type),
+      List.nil(),
+      args,
+      List.nil(),
+      make.Block(0, List.of(make.Return(value))),
       null
     ));
-
-    // if (o == null) return false;
-    statements.add(make.If(
-      make.Binary(
-        Tag.EQ,
-        make.Ident(otherName),
-        make.Literal(TypeTag.BOT, null)
-      ),
-      make.Return(make.Literal(false)),
-      null
-    ));
-
-    // if (o.getClass() == getClass()) {} else return false;
-    statements.add(make.If(
-      make.Binary(
-        Tag.EQ,
-        make.App(make.Select(make.Ident(otherName), names.getClass).setType(syms.classType)),
-        make.App(make.Select(make.This(Type.noType), names.getClass).setType(syms.classType))
-      ),
-      make.Block(0, List.nil()),
-      make.Return(make.Literal(false))
-    ));
-
-    // Create casted variable: ClassName other = (ClassName)o;
-    Name thatName = names.fromString("other");
-    statements.add(make.VarDef(
-      make.Modifiers(0),
-      thatName,
-      make.Ident(classDecl.name),
-      make.TypeCast(make.Ident(classDecl.name), make.Ident(otherName))
-    ));
-
-    // fields - use the casted variable
-    for (Iterator<JCVariableDecl> iterator = getRecordComponents(classDecl).iterator(); iterator.hasNext();) {
-      JCVariableDecl fieldDecl = iterator.next();
-      JCExpression myFieldAccess = make.Select(make.This(Type.noType), fieldDecl.name);
-      JCExpression otherFieldAccess = make.Select(make.Ident(thatName), fieldDecl.name);
-
-      final JCExpression condition;
-      if (fieldDecl.getType() instanceof JCPrimitiveTypeTree) {
-        condition = make.Binary(Tag.EQ, otherFieldAccess, myFieldAccess);
-      } else {
-        condition = make.App(
-          // call Objects.equals
-          make.Select(
-            make.QualIdent(syms.objectsType.tsym),
-            names.equals
-          ).setType(syms.objectsType),
-          List.of(otherFieldAccess, myFieldAccess)
-        );
-      }
-      statements.add(make.If(
-        condition,
-        make.Block(0, List.nil()),
-        make.Return(make.Literal(false))
-      ));
-    }
-
-    // return true;
-    statements.add(make.Return(make.Literal(true)));
-
-    return statements.toList();
-  }
-
-
-  public List<JCStatement> generateHashCode(JCClassDecl classDecl) {
-    ListBuffer<JCExpression> expressions = new ListBuffer<>();
-
-    for (Iterator<JCVariableDecl> iterator = getRecordComponents(classDecl).iterator(); iterator.hasNext();) {
-      JCVariableDecl fieldDecl = iterator.next();
-
-      JCTree fType = fieldDecl.getType();
-      JCExpression myFieldAccess = make.Select(make.This(Type.noType), fieldDecl.name);
-
-      if (fType instanceof JCPrimitiveTypeTree) {
-        //TODO simplify that?
-        switch (((JCPrimitiveTypeTree)fType).getPrimitiveTypeKind()) {
-          case BOOLEAN:
-            /* this.fieldName ? 1 : 0 */
-            expressions.append(make.Conditional(
-              myFieldAccess,
-              make.Literal(TypeTag.INT, 1),
-              make.Literal(TypeTag.INT, 0)
-            ));
-            break;
-
-          case LONG:
-            expressions.append(make.TypeCast(
-              make.TypeIdent(syms.intType.getTag()),
-              make.Parens(make.Binary(
-                Tag.BITXOR,
-                myFieldAccess,
-                make.Parens(make.Binary(Tag.USR, myFieldAccess, make.Literal(32)))
-              ))
-            ));
-            break;
-
-          case FLOAT:
-            /* this.fieldName != 0f ? Float.floatToIntBits(this.fieldName) : 0 */
-            expressions.append(make.Conditional(
-              make.Binary(Tag.NE, myFieldAccess, make.Literal(0f)),
-              make.App(
-                make.Select(
-                  make.QualIdent(types.boxedClass(syms.floatType)),
-                  names.fromString("floatToIntBits")
-                ).setType(syms.intType),
-                List.of(myFieldAccess)
-              ),
-              make.Literal(TypeTag.INT, 0)
-            ));
-            break;
-
-          case DOUBLE:
-            /* Double.hashCode(this.fieldName) */
-            expressions.append(make.App(
-              make.Select(
-                make.QualIdent(types.boxedClass(syms.doubleType)),
-                names.hashCode
-              ).setType(syms.intType),
-              List.of(myFieldAccess)
-            ));
-            break;
-
-          case BYTE:
-          case SHORT:
-          case INT:
-          case CHAR:
-          default:
-            /* just the field */
-            expressions.append(myFieldAccess);
-            break;
-        }
-
-      } else if (fType instanceof JCArrayTypeTree) {
-        expressions.append(make.App(
-          make.Select(
-            make.QualIdent(syms.arraysType.tsym),
-            names.hashCode
-          ).setType(syms.intType),
-          List.of(myFieldAccess)
-        ));
-
-      } else {
-        /* (this.fieldName != null ? this.fieldName.hashCode() : 0) */
-        expressions.append(make.Conditional(
-          make.Binary(Tag.NE, myFieldAccess, make.Literal(TypeTag.BOT, null)),
-          make.App(make.Select(myFieldAccess, names.hashCode).setType(syms.intType)),
-          make.Literal(0)
-        ));
-      }
-    }
-
-    ListBuffer<JCStatement> statements = new ListBuffer<>();
-    Name resultName = names.fromString("result");
-    statements.append(make.VarDef(
-      make.Modifiers(0L),
-      resultName,
-      make.TypeIdent(syms.intType.getTag()),
-      make.Literal(0)
-    ));
-
-    for (JCExpression expression : expressions) {
-      // result = 31 * result + ${expr}
-      statements.append(make.Exec(make.Assign(
-        make.Ident(resultName),
-        make.Binary(
-          Tag.PLUS,
-          make.Binary(Tag.MUL, make.Literal(TypeTag.INT, 31), make.Ident(resultName)),
-          expression
-        )
-      )));
-    }
-
-    statements.append(make.Return(make.Ident(resultName)));
-    return statements.toList();
   }
 }

@@ -106,6 +106,13 @@ public class Java21FeaturesExample {
     record Shape(String name, Triangle triangle) implements Geometry {
     }
 
+    record Checked(int value) {
+        public int value() {
+            if (value < 0) throw new IllegalStateException("negative");
+            return value;
+        }
+    }
+
     class Builder {
         public int n = InitDeadlockTest.START.ordinal();
 
@@ -342,6 +349,21 @@ public class Java21FeaturesExample {
                 yield 0;
             // No default case since class is sealed.
         };
+    }
+
+    String recordPatternAccessor(Object obj) {
+        try {
+            return obj instanceof Checked(int v) ? "value " + v : "other";
+        // It is not possible to reference or catch it, as it doesn't exists at all bellow Java 21
+        /*} catch (MatchException e) {
+          return "MatchException!!" + e.toString();
+        */
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            // Never, the exception is wrapped
+            return "not wrapped: " + e;
+        } catch (RuntimeException e) {
+            return e.getClass().getSimpleName() + ": " + e.getMessage();
+        }
     }
 
     void unconditionalPattern(String str) {

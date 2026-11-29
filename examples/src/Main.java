@@ -50,6 +50,11 @@ class Main {
         System.out.println("pattern switch: " + java21.patternSwitch("test"));
         System.out.println("pattern switch statement: " + java21.patternSwitchVariable("test"));
         System.out.println("record pattern: " + java21.recordPatternSwitchStatement(new Java21FeaturesExample.Point(5, 7)));
+        String accessor = java21.recordPatternAccessor(new Java21FeaturesExample.Checked(1)) + ", " +
+                          java21.recordPatternAccessor(new Java21FeaturesExample.Checked(-1));
+        if (!"value 1, RuntimeException: java.lang.IllegalStateException: negative".equals(accessor))
+            System.err.println("record pattern unpacking is wrong! got: " + accessor);
+        else System.out.println("record pattern accessor: " + accessor);
         System.out.println("switch yield: " + java21.switchYield("hello"));
 
         System.out.println("\n--- Java 22 Features ---");
