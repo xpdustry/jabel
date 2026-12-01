@@ -5,6 +5,7 @@ import sun.misc.Unsafe;
 import java.lang.invoke.*;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.reflect.Field;
+import java.util.Arrays;
 
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.Plugin;
@@ -104,14 +105,13 @@ public class JabelCompilerPlugin implements Plugin {
       };
 
       // We don't care, enable everything except few ones
-      outer:
       for (Source.Feature feat : Source.Feature.values()) {
-        for (String n : blacklist) {
-          if (n.equals(feat.name())) continue outer;
-        }
+        if (Arrays.asList(blacklist).contains(feat.name())) continue;
         Source current = (Source)unsafe.getObject(feat, featureFieldOffset);
         if (current.ordinal() <= Source.JDK8.ordinal()) continue;
-        unsafe.putObject(feat, featureFieldOffset, Source.JDK8);
+        unsafe.putObject(feat, featureFieldOffset,
+                         // Special case to not allow '_' being a referenceable name
+                         feat.name().equals("UNDERSCORE_IDENTIFIER") ? Source.JDK9 : Source.JDK8);
       }
     } catch (Exception e) {
       throw new RuntimeException(e);
@@ -142,17 +142,13 @@ public class JabelCompilerPlugin implements Plugin {
     }
   }
 
-  /** Removes warnings about {@code '_'} and preview features. */
+  /** Removes warnings about preview features. */
   static void removeUnwantedWarnings(Context context) {
     Log.instance(context).new DiscardDiagnosticHandler() {
       @Override
       public void report(JCDiagnostic diag) {
         String code = diag.getCode();
-        if (code.contains("underscore.as.identifier") ||
-            code.contains("use.of.underscore.not.allowed") ||
-            code.startsWith("compiler.warn.preview") ||
-            code.startsWith("compiler.note.preview"))
-          return;
+        if (code.startsWith("compiler.warn.preview") || code.startsWith("compiler.note.preview")) return;
         prev.report(diag);
       }
     };

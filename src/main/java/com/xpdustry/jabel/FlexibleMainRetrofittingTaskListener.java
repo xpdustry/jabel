@@ -1,5 +1,8 @@
 package com.xpdustry.jabel;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import com.sun.source.util.TaskEvent;
 import com.sun.source.util.TaskListener;
 import com.sun.tools.javac.code.*;
@@ -57,6 +60,7 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
   protected final JCDiagnostic.Factory diagFactory;
   protected final Name main, args;
   protected final Type stringArray;
+  protected final Map<JCClassDecl, JCMethodDecl> bridges = new HashMap<>();
 
   FlexibleMainRetrofittingTaskListener(Context context) {
     make = TreeMaker.instance(context);
@@ -72,17 +76,23 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
 
   @Override
   public void started(TaskEvent e) {
-    if (UNSUPPORTED || e.getKind() != TaskEvent.Kind.ANALYZE) return;
-    if (!(e.getCompilationUnit() instanceof JCCompilationUnit)) return;
-
-    for (JCTree def : ((JCCompilationUnit)e.getCompilationUnit()).defs) {
-      if (def instanceof JCClassDecl && ((JCClassDecl)def).sym == e.getTypeElement())
-        transformClass((JCClassDecl)def);
-    }
+    // A new round of annotation processing, reuse same symbols
+    if (e.getKind() != TaskEvent.Kind.ENTER) return;
+    bridges.forEach((c, b) -> c.defs = List.filter(c.defs, b));
+    bridges.clear();
   }
 
   @Override
-  public void finished(TaskEvent e) {}
+  public void finished(TaskEvent e) {
+    // The classes are completed, but not yet attributed
+    if (UNSUPPORTED || e.getKind() != TaskEvent.Kind.ENTER) return;
+    if (!(e.getCompilationUnit() instanceof JCCompilationUnit)) return;
+
+    for (JCTree def : ((JCCompilationUnit)e.getCompilationUnit()).defs) {
+      if (def instanceof JCClassDecl && ((JCClassDecl)def).sym != null) 
+        transformClass((JCClassDecl)def);
+    }
+  }
 
   public void transformClass(JCClassDecl tree) {
     ClassSymbol c = tree.sym;
@@ -159,7 +169,7 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
     tree.sym.members().enter(bridge);
 
     make.at(tree.pos);
-    tree.defs = tree.defs.append(make.MethodDef(
+    JCMethodDecl def = make.MethodDef(
       bridge,
       make.Block(0, List.of(make.Exec(make.Apply(
         List.nil(),
@@ -171,7 +181,9 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
             ),
         List.nil()
       ))))
-    ));
+    );
+    tree.defs = tree.defs.append(def);
+    bridges.put(tree, def);
   }
 
   private void warn(JCClassDecl tree, MethodSymbol main) {

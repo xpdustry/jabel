@@ -44,12 +44,13 @@ public class ImplicitClassesRetrofittingTaskListener implements TaskListener {
   @Override
   public void finished(TaskEvent e) {}
 
-  @SuppressWarnings("unchecked")
   public void injectJavaBaseImports(JCCompilationUnit jcu) {
     if (javaBasePackages == null) javaBasePackages = getJavaBasePackages();
     // Duplicate imports are not important. The empty declaration avoids the module import
     make.at(jcu.pos);
-    jcu.defs = ((List<JCTree>)(List<?>)makeStarImports(javaBasePackages)).append(make.Skip()).appendList(jcu.defs);
+    jcu.defs = javaBasePackages.<JCTree>map(p -> make.Import(make.Select(make.QualIdent(p), names.asterisk), false))
+                               .append(make.Skip())
+                               .appendList(jcu.defs);
   }
 
   /** @return the list of packages that are exported by the {@code java.base} modules. */
@@ -65,12 +66,5 @@ public class ImplicitClassesRetrofittingTaskListener implements TaskListener {
            return p.exists();
          }).collect(List.collector())
     ).orElse(List.nil());
-  }
-
-  public List<JCImport> makeStarImports(List<PackageSymbol> packages) {
-    List<JCImport> imports = List.nil();
-    for (PackageSymbol pkg : packages)
-      imports = imports.append(make.Import(make.Select(make.QualIdent(pkg), names.asterisk), false));
-    return imports;
   }
 }
