@@ -105,6 +105,14 @@ public class Java21FeaturesExample {
 
   enum Vote implements Answer { YES, NO }
 
+  static boolean lazyInitialized;
+
+  enum Lazy {
+    A;
+
+    static { lazyInitialized = true; }
+  }
+
   record Point(int x, int y) {}
 
   record Triangle(Point a, Point b, Point c) {}
@@ -157,7 +165,7 @@ public class Java21FeaturesExample {
         break;
       case FRI:
         result += "friday, ";
-      default:
+      case WED, THU, SUN:
         result += "weekday";
     }
     return result;
@@ -236,6 +244,7 @@ public class Java21FeaturesExample {
         result = "point " + (x + y);
         break;
       case Triangle(Point a, Point(int bx, int by), var c):
+        obj = "reassigned";
         result = "triangle " + (a.x() + bx + by + c.y());
         break;
       case Shape(var name, Triangle(var a, var b, Point(int cx, int cy))) when name.equals("line"):
@@ -252,6 +261,9 @@ public class Java21FeaturesExample {
         break;
       case Day.MON:
         result = "monday";
+        break;
+      case Lazy.A:
+        result = "lazy";
         break;
       case Pair p:
         result = "pair, ";

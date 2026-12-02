@@ -423,9 +423,11 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     JCExpression expr = getLabelExpression(label);
     Symbol sym = TreeInfo.symbol(expr);
 
-    // sel == Enum.expr
-    if (sym != null && (sym.flags() & Flags.ENUM) != 0)
-      return makeBinary(Tag.EQ, make.Ident(sel), make.QualIdent(sym));
+    // sel instanceof Enum && sel == Enum.expr (check type first to avoid loading the class)
+    if (sym != null && (sym.flags() & Flags.ENUM) != 0) return makeAnd(
+      makeTypeTest(make.Ident(sel), make.Type(types.erasure(sym.type))),
+      makeBinary(Tag.EQ, make.Ident(sel), make.QualIdent(sym))
+    );
     // sel.equals(expr)
     if (!expr.type.isPrimitive())
       return makeCall(make.Ident(sel), names.equals, List.of(expr));
@@ -451,6 +453,8 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
    */
   public JCExpression matchPattern(JCTree pattern, VarSymbol sel, JCCase c, boolean guarded) {
     JCVariableDecl var = getPatternVar(pattern);
+    //TODO: Should we merge cases of the same record?
+    //      The specification is not defining this case, but this avoids a little side effect.
     if (guarded || var == null) return makeTypeTest(make.Ident(sel), pattern);
 
     Type type = var.sym.type;
@@ -481,7 +485,7 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     if (hasLabel(cases, l -> l instanceof JCDefaultCaseLabel)) return cases;
     CaseTree.CaseKind kind = cases.isEmpty() ? CaseTree.CaseKind.STATEMENT : cases.head.getCaseKind();
     JCStatement stat = makeMatchExceptionThrow(sel, useType);
-    return cases.append(makeCase(
+    return cases.prepend(makeCase(
       kind,
       List.of(make.DefaultCaseLabel()),
       List.of(stat),

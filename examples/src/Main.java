@@ -79,6 +79,7 @@ class Main {
                new Java21FeaturesExample.Pair(1, 2), new Java21FeaturesExample.Pair(null, 2),
                new Java21FeaturesExample.Pair(new Java21FeaturesExample.Pair(1, 2), 3),
                new Java21FeaturesExample.Pair("ab", 2.0), Java21FeaturesExample.Day.MON, null, "x"));
+    check("lazy enum initialized", "false", String.valueOf(Java21FeaturesExample.lazyInitialized));
     check("record accessors",
           "value 1, value 1, value 1 | wrapped negative, wrapped negative, wrapped negative | " +
           "other, greater ab, other | other, other 0 abab, other",
@@ -112,7 +113,7 @@ class Main {
     check("constructors", "20, 14 10/4 2.5, 99, 0 spoofed, 5 spoofed, 7", Java25FeaturesExample.constructors());
     // An inherited one runs with an instance of the launched class
     check("inherited instance main", "MainChild", Java25FeaturesExample.launch(MainChild.class));
-    // Needs reflection, since implicit classes cannot be referenced
+    // Needs reflection, since an implicit classes cannot be referenced
     java.lang.reflect.Method main = Class.forName("Java25FeaturesExample2").getDeclaredMethod("main");
     main.setAccessible(true);
     main.invoke(null);
