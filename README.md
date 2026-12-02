@@ -52,15 +52,15 @@ repositories {
 }
 
 dependencies {
-    annotationProcessor "com.xpdustry:jabel:1.1.1"
+    annotationProcessor "com.xpdustry:jabel:1.1.2"
 }
 
 compileJava {
-    sourceCompatibility = 16 // for the IDE support
+    sourceCompatibility = 17 // for the IDE support
     options.release = 8
 
     javaCompiler = javaToolchains.compilerFor {
-        languageVersion = JavaLanguageVersion.of(16)
+        languageVersion = JavaLanguageVersion.of(17)
     }
     
     // Can be omitted on Java 14 and higher
@@ -71,7 +71,7 @@ compileJava {
 Short version:
 ```gradle
 repositories { maven { url "https://maven.xpdustry.com/releases" } }
-dependencies.annotationProcessor "com.xpdustry:jabel:1.1.1"
+dependencies.annotationProcessor "com.xpdustry:jabel:1.1.2"
 compileJava.options.release = 8
 ```
 
@@ -90,58 +90,75 @@ test {
 
 Compile your project and verify that the result is still a valid Java 8 bytecode (52.0):
 ```shell script
-$ ./gradlew --no-daemon clean :examples:run
+$ ./gradlew clean examples:run
+
+> Task :compileJava
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::staticFieldOffset has been called by com.xpdustry.jabel.JabelCompilerPlugin (./jabel/build/libs/jabel-1.1.2.jar)
+WARNING: Please consider reporting this to the maintainers of class com.xpdustry.jabel.JabelCompilerPlugin
+WARNING: sun.misc.Unsafe::staticFieldOffset will be removed in a future release
+
+> Task :examples:compileJava
+./jabel/examples/src/Java25FeaturesExample2.java:32: warning: [jabel] possible entry point cannot be adapted due to a signature duplication. 'Java25FeaturesExample2' cannot therefore be used as an entry point in a JVM below Java 25.
+void main(String... args) {
+     ^
+1 warning
 
 > Task :examples:run
 === Jabel Feature Examples ===
 
 --- Java 9 Features ---
-Diamond with anonymous: [TEST]
-Private interface method: Hello World!
+features: [A][b] Hello c! used closed
 
 --- Java 10 Features ---
-item
-item0
-item1
-item2
-var keyword works!
+inferred types: [item0, item1, item2] 15
 
 --- Java 11 Features ---
-var in lambda: helloworld
+lambda parameters: helloworld 3
 
 --- Java 14 Features ---
-Switch expression: weekend
-Switch with yield: 2
+switch expressions: weekend | monday | day 2 | friday
+switch statements: one, end | two | end
+switch contexts: 15 | 25
 
 --- Java 15 Features ---
-Text block: Hello\nWorld\n
+text blocks: Hello\n  World\n|{"name": "test"}|space  \n|single line|a=1
 
 --- Java 16 Features ---
-5
-HELLO
-Record: Point[x=3,y=4]
+records: Pair[first=a, second=1] Point[x=3, y=4] Person[name=bob, age=42] BOB 7 true true rejected x 1
+records equality: TFFFFF -6600929 true true false cb 0.0m Primitives[z=true, b=1, s=2, c=c, i=3, l=4, f=NaN, d=0.0, str=s]
+instanceof patterns: long HELLO | short 3 | positive 5 | other | list 2 | other | other
 
 --- Java 17 Features ---
-sealed classes works!
-strictfp method: 9.668071586715866
+sealed and strictfp: circle, square, special rectangle, 7.5
+preview pattern switch: string x | null | int 5 | other
 
 --- Java 21 Features ---
-case null: null
-pattern switch: String: test
-record pattern: 12
-switch yield: 10
+enums: null, start | saturday | weekend | start | start | friday, weekday | weekday
+strings: null or other | foo | long | b | empty 0 | null or other
+integers: weekend | unknown | weekday | not a day
+floats: weekend | unknown | 10.0 -1.0 | not a day
+patterns: empty | short | long 7 | int 2 | Int | class String | ints 2 | strings 1 | IllegalArgumentException | null | other
+record patterns: origin | far 5, null | point 3 | triangle 14 | line 56 | other | other named square4 | string+int | pair, other | pair, other | pair+any | string ab | monday | null | other
+lazy enum initialized: false
+record accessors: value 1, value 1, value 1 | wrapped negative, wrapped negative, wrapped negative | other, greater ab, other | other, other 0 abab, other
+initializers: field 1 starting
+contexts: <string 8> string 8, positive, 8, 1 call | <string 2> string 2, not positive, 7, 1 call | not a char sequence unassigned, not positive, 5, 1 call | <other> other, not positive, 5, 1 call | NullPointerException
+without patterns: yes | no | NullPointerException
+other top-level class: negative | point | other
 
 --- Java 22 Features ---
-Unnamed variables work!
+unnamed variables: 13 3 7
+unnamed patterns: string s | int 2 | other | number | other
 
 --- Java 25 Features ---
-ComplexPrologue: value=20
-ManyLocals: value=14 label=10/4 ratio=2.5
-SpoofChild: value=99 spoofed=false
+constructors: 20, 14 10/4 2.5, 99, 0 spoofed, 5 spoofed, 7
+Bridged entry point
+inherited instance main: MainChild
 Implicit classes work!
 
 === All features work! ===
 
-BUILD SUCCESSFUL in 32s
+BUILD SUCCESSFUL in 18s
 7 actionable tasks: 7 executed
 ```
