@@ -7,12 +7,12 @@
  * <pre>
  * // Source (Java 15+):
  * String s = """
- *     Hello
- *     World
- *     """;
+ *   Hello
+ *   World
+ *   """;
  * String cont = """
- *     Single \
- *     line""";
+ *   Single \
+ *   line""";
  *
  * // Decompiled (Java 8):
  * String s = "Hello\nWorld\n";
@@ -20,27 +20,21 @@
  * </pre>
  */
 public class Java15FeaturesExample {
-
+  String textBlocks() {
     String basic = """
-        Hello
+      Hello
         World
-        """;
-
+      """;
     String json = """
-        {"name": "test", "value": 42}
-        """;
-
-    String withTrailingSpace = """
-        Line with space \s
-        Next line
-        """;
-
-    String lineContinuation = """
-        Single \
-        line""";
-
+      {"name": "test"}""";
+    String trailingSpace = """
+      space \s
+      """;
+    String continuation = """
+      single \
+      line""";
     String formatted = String.format("""
-        Name: %s
-        Age: %d
-        """, "Alice", 25);
+      %s=%d""", "a", 1);
+    return String.join("|", basic, json, trailingSpace, continuation, formatted);
+  }
 }

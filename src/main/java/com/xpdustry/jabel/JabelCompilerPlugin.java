@@ -107,11 +107,11 @@ public class JabelCompilerPlugin implements Plugin {
       // We don't care, enable everything except few ones
       for (Source.Feature feat : Source.Feature.values()) {
         if (Arrays.asList(blacklist).contains(feat.name())) continue;
-        Source current = (Source)unsafe.getObject(feat, featureFieldOffset);
-        if (current.ordinal() <= Source.JDK8.ordinal()) continue;
-        unsafe.putObject(feat, featureFieldOffset,
-                         // Special case to not allow '_' being a referenceable name
-                         feat.name().equals("UNDERSCORE_IDENTIFIER") ? Source.JDK9 : Source.JDK8);
+        // Special case to not allow '_' being a referenceable name
+        if (feat.name().equals("UNDERSCORE_IDENTIFIER"))
+          unsafe.putObject(feat, featureFieldOffset, Source.JDK9);
+        else if (((Source)unsafe.getObject(feat, featureFieldOffset)).ordinal() > Source.JDK8.ordinal())
+          unsafe.putObject(feat, featureFieldOffset, Source.JDK8);
       }
     } catch (Exception e) {
       throw new RuntimeException(e);
@@ -168,7 +168,7 @@ public class JabelCompilerPlugin implements Plugin {
     }
 
     String source = Source.DEFAULT.name;
-    // Disable preview for TypeEnter, to avoid an implicit StringTemplate import on JDK 21-23
+    // Disable preview for TypeEnter, to avoid an implicit StringTemplate import on Java 21-23
     if (source.equals("21") || source.equals("22") || source.equals("23")) {
       try {
         Symtab.class.getDeclaredField("stringTemplateType"); // Simple check
@@ -178,7 +178,7 @@ public class JabelCompilerPlugin implements Plugin {
       } catch (Exception ignored) {}
     }
 
-    // Disable preview for ClassWriter, to not write the flag to the files
+    // Disable preview for ClassWriter, to not write the flag
     try {
       Field previewField = ClassWriter.class.getDeclaredField("preview");
       ClassWriter writer = ClassWriter.instance(context);

@@ -2,6 +2,7 @@
 
 import java.util.function.BiFunction;
 
+
 /**
  * Examples of Java 11 features desugared by the compiler: <br>
  *
@@ -19,9 +20,9 @@ import java.util.function.BiFunction;
  * </pre>
  */
 public class Java11FeaturesExample {
-
+  String lambdaParameters() {
     BiFunction<String, String, String> concat = (var a, var b) -> a + b;
-
-    BiFunction<Integer, Integer, Integer> add =
-        (var x, var y) -> x + y;
+    BiFunction<Integer, Integer, Integer> add = (final var x, final var y) -> x + y;
+    return concat.apply("hello", "world") + " " + add.apply(1, 2);
+  }
 }

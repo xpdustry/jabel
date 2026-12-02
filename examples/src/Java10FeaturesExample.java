@@ -3,6 +3,7 @@
 import java.util.ArrayList;
 import java.util.HashMap;
 
+
 /**
  * Examples of Java 10 features desugared by the compiler: <br>
  *
@@ -22,21 +23,13 @@ import java.util.HashMap;
  * </pre>
  */
 public class Java10FeaturesExample {
-
-    void varExamples() {
-        var str = "hello";
-        var num = 42;
-        var list = new ArrayList<String>();
-        var map = new HashMap<String, Integer>();
-
-        list.add("item");
-        map.put("key", 1);
-
-        for (var i = 0; i < 3; i++) {
-            list.add("item" + i);
-        }
-        for (var item : list) {
-            System.out.println(item);
-        }
-    }
+  String inferredTypes() {
+    var list = new ArrayList<String>();
+    var map = new HashMap<String, Integer>();
+    for (var i = 0; i < 3; i++) list.add("item" + i);
+    for (var item : list) map.put(item, item.length());
+    var total = 0;
+    for (var length : map.values()) total += length;
+    return list + " " + total;
+  }
 }

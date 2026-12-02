@@ -1,7 +1,8 @@
-// Examples made by Claude Opus 4.5
+// Examples made by Claude Opus 4.5 and 5.5
 
 import java.util.List;
 import java.util.Objects;
+
 
 /**
  * Examples of Java 16 features desugared by the compiler: <br>
@@ -10,13 +11,13 @@ import java.util.Objects;
  * <pre>
  * // Source (Java 16+):
  * if (obj instanceof String s) {
- *     System.out.println(s.length());
+ *   System.out.println(s.length());
  * }
  *
  * // Decompiled (Java 8):
  * if (obj instanceof String) {
- *     String s = (String) obj;
- *     System.out.println(s.length());
+ *   String s = (String) obj;
+ *   System.out.println(s.length());
  * }
  * </pre>
  * <p>
@@ -27,85 +28,111 @@ import java.util.Objects;
  *
  * // Decompiled (Java 8):
  * final class Point {
- *     private final int x;
- *     private final int y;
- *     Point(int x, int y) { this.x = x; this.y = y; }
- *     public int x() { return x; }
- *     public int y() { return y; }
- *     public final boolean equals(Object o) { ... }
- *     public final int hashCode() { ... }
- *     public final String toString() { ... }
+ *   private final int x;
+ *   private final int y;
+ *   Point(int x, int y) { this.x = x; this.y = y; }
+ *   public int x() { return x; }
+ *   public int y() { return y; }
+ *   public final boolean equals(Object o) { ... }
+ *   public final int hashCode() { ... }
+ *   public final String toString() { ... }
  * }
  * </pre>
  */
 public class Java16FeaturesExample {
-    record Pair<A, B>(A first, B second) {}
+  record Pair<A, B>(A first, B second) {}
 
-    record Point(int x, int y) {
-        public Point(int x, int y) {
-            if (x > Short.MAX_VALUE) throw new IllegalArgumentException();
-            this.x = x;
-            if (y > Short.MAX_VALUE) throw new IllegalArgumentException();
-            this.y = y;
-        }
+  record Point(int x, int y) {
+    public Point(int x, int y) {
+      if (x > Short.MAX_VALUE) throw new IllegalArgumentException("x");
+      this.x = x;
+      this.y = y;
+    }
+  }
+
+  record Person(String name, int age) {
+    static int created;
+
+    Person {
+      Objects.requireNonNull(name);
+      if (age < 0) throw new IllegalArgumentException("age");
+      created++;
     }
 
-    record Person(String name, int age) {
-        static Object planet;
-
-        Person {
-            Objects.requireNonNull(name);
-            if (age < 0) throw new IllegalArgumentException();
-        }
-
+    public String name() {
+      return name.toUpperCase();
     }
+  }
 
-    record MultipleTypes(boolean bool, byte b, short s, int i, long l,
-                         float f, double d, String str, Point p) {
-      @Override
+  static class Shadowing {
+    // Try to shadow java.lang.Object
+    static class Object {}
+
+    record Overload(int a) {
       public boolean equals(Object o) {
-          return this == o;
-      }
-
-      @Override
-      public String str() {
-          return "different string: " + str;
+        return true;
       }
     }
+  }
 
-    void patternMatchingInstanceof(Object obj) {
-        if (obj instanceof String s) {
-            System.out.println(s.length());
-        }
-
-        if (obj instanceof String s && s.length() > 3) {
-            System.out.println(s.toUpperCase());
-        }
-
-        int len = obj instanceof String s ? s.length() : -1;
-        Integer.valueOf(len); // use variable to get expected byte code
+  record Primitives(boolean z, byte b, short s, char c, int i, long l, float f, double d, String str) {
+    String toString(String unit) {
+      return d + unit;
     }
+  }
 
-    int inlinePatternMatching(Object obj) {
-        return obj instanceof String s ? s.length() : obj instanceof Integer i ? i : -1;
+  record Spy(String name, StringBuilder calls) {
+    @Override
+    public boolean equals(Object o) {
+      calls.append(name);
+      return o instanceof Spy s && s.name.equals(name);
     }
+  }
 
-    void reifiableTypesInstanceof(Object obj) {
-        if (!(obj instanceof List<?> list)) {
-            System.out.println("Not a list");
-            return;
-        }
-        System.out.println(list.size());
+  record Ordered(Spy a, Spy b, Spy c) {}
+
+  String records() {
+    var pair = new Pair<>("a", 1);
+    var point = new Point(3, 4);
+    var person = new Person("bob", 42);
+    String invalid;
+    try {
+      new Point(Short.MAX_VALUE + 1, 0);
+      invalid = "accepted";
+    } catch (IllegalArgumentException e) {
+      invalid = "rejected " + e.getMessage();
     }
+    return pair + " " + point + " " + person + " " + person.name() + " " + (point.x() + point.y()) + " " +
+           pair.equals(new Pair<>("a", 1)) + " " + (point.hashCode() == new Point(3, 4).hashCode()) + " " +
+           invalid + " " + Person.created;
+  }
 
-    void recordsExample() {
-        var p1 = new Point(3, 4);
-        var p2 = new Point(3, 4);
+  String recordsEquality() {
+    var p = new Primitives(true, (byte)1, (short)2, 'c', 3, 4L, Float.NaN, 0d, "s");
+    Primitives[] others = {
+      new Primitives(true, (byte)1, (short)2, 'c', 3, 4L, Float.NaN, 0d, new String("s")),
+      new Primitives(true, (byte)1, (short)2, 'c', 3, 4L, Float.NaN, -0d, "s"),
+      new Primitives(false, (byte)1, (short)2, 'c', 3, 4L, Float.NaN, 0d, "s"),
+      new Primitives(true, (byte)9, (short)2, 'c', 3, 4L, Float.NaN, 0d, "s"),
+      new Primitives(true, (byte)1, (short)2, 'c', 3, 9L, Float.NaN, 0d, "s"),
+      new Primitives(true, (byte)1, (short)2, 'c', 3, 4L, Float.NaN, 0d, "t"),
+    };
+    StringBuilder equalities = new StringBuilder();
+    for (var other : others) equalities.append(p.equals(other) ? 'T' : 'F');
+    var overload = new Shadowing.Overload(1);
+    var calls = new StringBuilder();
+    new Ordered(new Spy("a", calls), new Spy("b", calls), new Spy("c", calls))
+      .equals(new Ordered(new Spy("a", calls), new Spy("x", calls), new Spy("c", calls)));
+    return equalities + " " + p.hashCode() + " " + (p.hashCode() == others[0].hashCode()) + " " +
+           overload.equals((Object)new Shadowing.Overload(1)) + " " +
+           overload.equals((Object)new Shadowing.Overload(2)) + " " + calls + " " + p.toString("m") + " " + p;
+  }
 
-        int x = p1.x();
-        int y = p1.y();
-        boolean equal = p1.equals(p2);
-        int hash = p1.hashCode();
-        String str = p1.toString();
+  String instanceofPatterns(Object obj) {
+    if (!(obj instanceof CharSequence cs)) {
+      return obj instanceof Integer i && i > 0 ? "positive " + i :
+             obj instanceof List<?> list ? "list " + list.size() : "other";
     }
+    return cs instanceof String s && s.length() > 3 ? "long " + s.toUpperCase() : "short " + cs.length();
+  }
 }

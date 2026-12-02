@@ -1,4 +1,7 @@
-// Examples made by Claude Opus 4.5
+// Examples made by Claude Opus 4.5 and 5.5
+
+import java.util.function.Function;
+
 
 /**
  * Examples of Java 21 features with manual desugaring: <br>
@@ -8,16 +11,16 @@
  * <pre>
  * // Source (Java 21+):
  * switch (str) {
- *     case null -&gt; "null";
- *     case "a" -&gt; "A";
- *     default -&gt; "other";
+ *   case null -&gt; "null";
+ *   case "a" -&gt; "A";
+ *   default -&gt; "other";
  * }
  *
  * // Decompiled (Java 8):
  * switch (str == null ? -1 : str.equals("a") ? 0 : 1) {
- *     case -1: return "null";
- *     case 0: return "A";
- *     default: return "other";
+ *   case -1: return "null";
+ *   case 0: return "A";
+ *   default: return "other";
  * }
  * </pre>
  * <p>
@@ -26,22 +29,22 @@
  * <pre>
  * // Source (Java 21+):
  * switch (obj) {
- *     case String s -&gt; s.length();
- *     case Integer i -&gt; i;
- *     default -&gt; 0;
+ *   case String s -&gt; s.length();
+ *   case Integer i -&gt; i;
+ *   default -&gt; 0;
  * }
  *
  * // Decompiled (Java 8):
  * switch (Objects.requireNonNull(obj) instanceof String ? 0 : obj instanceof Integer ? 1 : 2) {
- *     case 0: {
- *         String s = (String) obj;
- *         return s.length();
- *     }
- *     case 1: {
- *         Integer i = (Integer) obj;
- *         return i;
- *     }
- *     default: return 0;
+ *   case 0: {
+ *     String s = (String) obj;
+ *     return s.length();
+ *   }
+ *   case 1: {
+ *     Integer i = (Integer) obj;
+ *     return i;
+ *   }
+ *   default: return 0;
  * }
  * </pre>
  * <p>
@@ -50,20 +53,20 @@
  * <pre>
  * // Source (Java 21+):
  * if (obj instanceof Point(int x, int y)) {
- *     return x + y;
+ *   return x + y;
  * }
  *
  * // Decompiled (Java 8):
  * if (obj instanceof Point) {
- *     Point p = (Point) obj;
- *     int x, y;
- *     try {
- *         x = p.x();
- *         y = p.y();
- *     } catch (Throwable t) {
- *         throw new RuntimeException(t.toString(), t);
- *     }
- *     return x + y;
+ *   Point p = (Point)obj;
+ *   int x, y;
+ *   try {
+ *     x = p.x();
+ *     y = p.y();
+ *   } catch (Throwable t) {
+ *     throw new RuntimeException(t.toString(), t);
+ *   }
+ *   return x + y;
  * }
  * </pre>
  * <p>
@@ -76,312 +79,275 @@
  *
  * // Decompiled (Java 8):
  * if (str instanceof CharSequence) {
- *     CharSequence cs = str;
+ *   CharSequence cs = str;
  * }
  * </pre>
  */
 public class Java21FeaturesExample {
-    public enum InitDeadlockTest {
-        START, END;
+  /** The initializer of an enum must not use the enum before its initialization. */
+  enum Init {
+    START, END;
 
-        static final String MSG = describe(START);
+    static final String MSG = describe(START);
 
-        static String describe(InitDeadlockTest dz) {
-            return switch (dz) {
-                case START -> "starting";
-                case END -> "ending";
-                case null -> "unknown";
-            };
-        }
+    static String describe(Init init) {
+      return switch (init) {
+        case START -> "starting";
+        case END -> "ending";
+        case null -> "unknown";
+      };
+    }
+  }
+
+  enum Day { MON, TUE, WED, THU, FRI, SAT, SUN }
+
+  sealed interface Answer permits Vote {}
+
+  enum Vote implements Answer { YES, NO }
+
+  record Point(int x, int y) {}
+
+  record Triangle(Point a, Point b, Point c) {}
+
+  record Shape(String name, Triangle triangle) {}
+
+  record Pair(Object a, Object b) {}
+
+  record Checked(int value) {
+    public int value() {
+      if (value < 0) throw new IllegalStateException("negative");
+      return value;
+    }
+  }
+
+  class Builder {
+    int n;
+
+    Builder add(int value) {
+      n += value;
+      return this;
+    }
+  }
+
+  record Logged(StringBuilder log, int a, int b) {
+    public int a() {
+      log.append('a');
+      return a;
     }
 
-    enum Day {
-        MON, TUE, WED, THU, FRI, SAT, SUN
+    public int b() {
+      log.append('b');
+      return b;
     }
+  }
 
-    sealed interface Geometry permits Point, Triangle, Shape {
+  String enums(Day day) {
+    String result = "";
+    switch (day) {
+      case SAT:
+        result += "saturday";
+        break;
+      case Day d when d.ordinal() >= Day.SAT.ordinal():
+        result += "weekend";
+        break;
+      case null:
+        result += "null, ";
+      case MON, Day.TUE:
+        result += "start";
+        break;
+      case FRI:
+        result += "friday, ";
+      default:
+        result += "weekday";
     }
+    return result;
+  }
 
-    record Point(int x, int y) implements Geometry {
+  static final String FOO = "foo";
+
+  String strings(String s) {
+    return switch (s) {
+      case FOO:
+        yield "foo";
+      case String x when x.length() > 2:
+        yield "long";
+      case "b", "abcd": // "abcd" is taken by the guard
+        yield "b";
+      case String x when x instanceof CharSequence cs && cs.length() == 0: { // An unconditional instanceof
+        int length = cs.length();
+        yield "empty " + length;
+      }
+      case null, default:
+        yield "null or other";
+    };
+  }
+
+  String integers(Integer i) {
+    return switch (i) {
+      case 6, 7 -> "weekend";
+      case null -> "unknown";
+      case 1, 2, 3, 4, 5 -> "weekday";
+      default -> "not a day";
+    };
+  }
+
+  String floats(Float f) {
+    return switch (f) {
+      case 6f, 7f -> "weekend";
+      case null -> "unknown";
+      case Float x when x < 0 -> (f = 10f) + " " + x;
+      default -> "not a day";
+    };
+  }
+
+  String patterns(Object obj) {
+    StringBuilder sb = new StringBuilder();
+    switch (obj) {
+      case String s when s.isEmpty() -> sb.append("empty");
+      case String s when s.length() < 5 -> sb.append("short");
+      case Integer i -> sb.append("int ").append(i + 1);
+      case String s -> { // Doesn't fall through the next cases
+        int length = s.length();
+        sb.append("long ").append(length);
+      }
+      case Class<?> c when c == Integer.class -> sb.append("Int");
+      case Class<?> c -> sb.append("class ").append(c.getSimpleName());
+      case int[] a -> sb.append("ints ").append(a.length);
+      case String[] a -> sb.append("strings ").append(a.length);
+      case Double d -> throw new IllegalArgumentException("double");
+      case null -> sb.append("null");
+      default -> sb.append("other");
     }
+    return sb.toString();
+  }
 
-    record Triangle(Point a, Point b, Point c) implements Geometry {
+  String recordPatterns(Object obj) {
+    String result = "";
+    switch (obj) {
+      case Point(int x, int y) when x == 0 && y == 0:
+        result = "origin";
+        break;
+      case Point(int x, int y) when x > 100:
+        result = "far " + y + ", ";
+      case null:
+        result += "null";
+        break;
+      case Point(int x, int y):
+        result = "point " + (x + y);
+        break;
+      case Triangle(Point a, Point(int bx, int by), var c):
+        result = "triangle " + (a.x() + bx + by + c.y());
+        break;
+      case Shape(var name, Triangle(var a, var b, Point(int cx, int cy))) when name.equals("line"):
+        result = "line " + cx + cy;
+        break;
+      case Pair(String a, Integer b):
+        result = "string+int";
+        break;
+      case Pair(Pair(var x, var y), var b):
+        result = "pair+any";
+        break;
+      case Pair(var a, var b) when a instanceof String s && !s.isEmpty():
+        result = "string " + s; 
+        break;
+      case Day.MON:
+        result = "monday";
+        break;
+      case Pair p:
+        result = "pair, ";
+      default:
+        result += "other";
     }
+    return result + (obj instanceof Shape(String name, Triangle(var a, Point(int bx, int by), var c)) &&
+                     name.length() > 4 ? " named " + name + by : "");
+  }
 
-    record Shape(String name, Triangle triangle) implements Geometry {
+  // The compiler wraps the exception of an accessor in a MatchException, which doesn't exist in Java 8
+  static String unwrap(RuntimeException e) {
+    return e.getCause() instanceof IllegalStateException c ? "wrapped " + c.getMessage() : "not wrapped " + e;
+  }
+
+  String accessors(Object obj) {
+    String instanceOf, inSwitch, inLambda;
+    try { instanceOf = obj instanceof Checked(int v) ? "value " + v : "other"; }
+    catch (RuntimeException e) { instanceOf = unwrap(e); }
+    try {
+      // Each accessor is called once per case, in order, before the guard
+      inSwitch = switch (obj) {
+        case Checked(int v) -> "value " + v;
+        case Logged(var l, int x, int y) when x > y -> "greater " + l;
+        case Logged(var l, int x, int y) -> "other " + x + " " + l;
+        default -> "other";
+      };
+    } catch (RuntimeException e) {
+      inSwitch = unwrap(e);
     }
+    Function<Object, String> lambda = o -> switch (o) {
+      case Checked(int v) -> "value " + v;
+      default -> "other";
+    };
+    try { inLambda = lambda.apply(obj); }
+    catch (RuntimeException e) { inLambda = unwrap(e); }
+    return instanceOf + ", " + inSwitch + ", " + inLambda;
+  }
 
-    record Checked(int value) {
-        public int value() {
-            if (value < 0) throw new IllegalStateException("negative");
-            return value;
-        }
-    }
+  static int calls;
 
-    class Builder {
-        public int n = InitDeadlockTest.START.ordinal();
+  static Object count(Object o) {
+    calls++;
+    return o;
+  }
 
-        public Builder build(Object o) {
-            n++;
-            return this;
-        }
-    }
+  static final String FIELD = switch (count("field")) {
+    case String s when s.isEmpty() -> "empty";
+    case String s -> s;
+    default -> "other";
+  };
+  static final int FIELD_CALLS = calls;
 
-    String enumWithNull(Day day) {
-        return switch (day) {
-            case SAT, Day.SUN -> "weekend";
-            case null -> "<unknown>";
-            case MON, TUE, WED, THU, FRI -> "weekday";
-        };
-    }
+  String contexts(Object obj) {
+    // In a ternary, with assignments and a binding of the guard
+    String assigned = "unassigned";
+    String ternary = obj instanceof CharSequence ? "<" + switch (obj) {
+      case Object o when o instanceof String s -> assigned = "string " + s.length();
+      default -> assigned = "other";
+    } + ">" : "not a char sequence";
+    // In a condition, with a nested switch
+    String condition = "not positive";
+    if (switch (obj) {
+      case String s -> switch ((Object)s.length()) {
+        case Integer i when i > 3 -> i;
+        default -> 0;
+      };
+      default -> -1;
+    } > 0) condition = "positive";
+    // In the arguments of chained calls, which must evaluate the selector once
+    calls = 0;
+    Function<Object, Integer> lambda = x -> new Builder().add(1).add(switch (count(x)) {
+      case String s when s.length() > 5 -> s.length() - 5;
+      case String s -> s.length();
+      default -> 0;
+    }).add(4).n;
+    int args = lambda.apply(obj);
+    return ternary + " " + assigned + ", " + condition + ", " + args + ", " + calls + " call";
+  }
 
-    String enumWithNullAndPattern(Day day) {
-        return switch (day) {
-            case SAT, Day.SUN -> "weekend";
-            case null -> "<unknown>";
-            case MON, TUE, WED, THU, FRI -> "weekday";
-            case Day d -> "not possible: " + d;
-        };
-    }
+  String withoutPatterns(Answer answer) {
+    return switch (answer) {
+      case Vote.YES -> "yes";
+      case Vote.NO -> "no";
+    };
+  }
+}
 
-    String numberWithNull(Float day) {
-        return switch (day) {
-            case 6f, 7f -> "weekend";
-            case null -> "<unknown>";
-            case 1f, 2f, 3f, 4f, 5f -> "weekday";
-            case Float f when f < 0 -> (day = 10f) + " ";
-            default -> "<not a day>";
-        };
-    }
 
-    String number(Float day) {
-        return switch (day) {
-            case 6f, 7f -> "weekend";
-            case 1f, 2f, 3f, 4f, 5f -> "weekday";
-            default -> "<not a day>";
-        };
-    }
-
-    String classicWithNull(Integer day) {
-        return switch (day) {
-            case 6, 7 -> "weekend";
-            case null -> "<unknown>";
-            case 1, 2, 3, 4, 5 -> "weekday";
-            default -> "<not a day>";
-        };
-    }
-
-    String caseNull(String input) {
-        return switch (input) {
-            case "hello" -> "hello";
-            case null -> "null";
-            default -> "other";
-        };
-    }
-
-    String caseNullWithDefault(String input) {
-        return switch (input.toString()) {
-            case "specific" -> "specific";
-            case null, default -> "null or default";
-        };
-    }
-
-    String mixedCaseType(Object msg) {
-        String v;
-        switch (msg) {
-            case Day.MON:
-                v = "Monday?";
-                break;
-            case Point(int x, int y) when x > 100:
-                v = "Far away at " + x + "," + y;
-            case null:
-                throw new RuntimeException();
-            case String s:
-                v = "Message: " + s;
-            default:
-                v = "Other";
-        }
-        return v;
-    }
-
-    String patternSwitch(Object obj) {
-        return switch (obj) {
-            case String s -> "String: " + s;
-            case Integer i -> "Integer: " + i;
-            default -> throw new IllegalArgumentException(obj.toString());
-        };
-    }
-
-    String patternSwitchClass(Object obj) {
-        return switch (obj) {
-            case Class<?> c when c == Integer.class -> "Int";
-            case Class<?> c -> "Class: " + c.getName();
-            default -> throw new IllegalArgumentException(obj.toString());
-        };
-    }
-
-    String patternSwitchVariable(Object obj) {
-        String var = "ignored part:" + switch (obj) {
-            case String s -> var = "String: " + s;
-            case null -> var = "null";
-            case Integer i -> var = "Integer: " + i;
-            default -> var = "Other";
-        };
-        var.toString(); // fake a use to avoid optimizations
-        return var;
-    }
-
-    String patternSwitchWithGuard(Object obj) {
-        return (switch (obj) {
-            case String s when s.isEmpty() -> "empty";
-            case String s when s.length() < 5 -> "short";
-            case Integer i -> "int";
-            case String s when s.length() > 3 && s.startsWith("a") -> "long-a";
-            case String[] s -> "string list";
-            case String s -> s;
-            case int[] i -> "int list";
-            default -> "not a string";
-        }).trim();
-    }
-
-    String patternSwitchExpressionWithGuard(Object obj) {
-        String var;
-        switch (obj) {
-            case String s when s.isEmpty() -> var = "empty";
-            case String s when s.length() < 5 -> var = "short";
-            case Integer i -> var = "int";
-            case String s -> var = "long";
-            default -> var = "not a string";
-        }
-        var.toString(); // fake a use to avoid optimizations
-        return var;
-    }
-
-    String patternSwitchStatement(Object obj) {
-        String result;
-        switch (obj) {
-            case String s:
-                result = "String: " + s;
-                break;
-            case Integer i:
-                result = "Int: " + i;
-                break;
-            default:
-                result = "Other";
-                break;
-        }
-        return result;
-    }
-
-    int switchYield(Object obj) {
-        return switch (obj) {
-            case String s -> {
-                int len = s.length();
-                yield len * 2;
-            }
-            case Integer i -> {
-                yield i + 1;
-            }
-            default -> 0;
-        };
-    }
-
-    String nestedSwitch(Object outer, Object inner) {
-        return switch (outer) {
-            case String s -> switch (inner) {
-                case Integer i -> "String+Int: " + s + i;
-                default -> switch (inner) {
-                    case Float f -> "String+Float: " + s + f;
-                    default -> "String+Other";
-                };
-            };
-            case Integer i -> "int";
-            default -> "Other";
-        };
-    }
-
-    int inMethod(Object obj) {
-        return new Builder().build(1).build(switch (obj) {
-            case String s when s.length() > 5 -> s.length() - 5;
-            case String s -> s.length();
-            case Integer i -> i;
-            default -> obj.hashCode();
-        }).build(4).n;
-    }
-
-    void switchInIf(Object obj) {
-        if (switch (obj) {
-            case null -> -1;
-            case String s when s.length() > 5 -> s.length() - 5;
-            case String s -> s.length();
-            case Integer i -> i;
-            default -> obj.hashCode();
-        } > 0) {
-            System.out.println("Working");
-        }
-    }
-
-    // Record patterns in instanceof
-    void recordPatternInstanceof(Object obj) {
-        if (obj instanceof Point(int x, int y)) {
-            System.out.println(x + y);
-        } else if (obj instanceof Shape(String name, Triangle triangle) && name.equals("line")) {
-            System.out.println("A line cannot be a triangle!");
-        }
-    }
-
-    void nestedRecordPattern(Object obj) {
-        if (obj instanceof Shape(var name, Triangle(var p, Point(int bx, int by), Point(int cx, int cy)))) {
-            System.out.println("Shape " + name + ": " +
-                    "(" + p.x() + "," + p.y() + "), (" + bx + "," + by + "), (" + cx + "," + cy + ")");
-        }
-    }
-
-    int recordPatternSwitchStatement(Geometry obj) {
-        return switch (obj) {
-            case Point(int x, int y) when x == 0 && y == 0: {
-                yield 0;
-            }
-            case Point(int x, int y):
-                yield x + y;
-            case Triangle(Point p, Point(int bx, int by), Point(int cx, int cy)): {
-                int sum = p.x() * p.y();
-                sum += bx * by;
-                sum += cx * cy;
-                yield sum;
-            }
-            case Shape s:
-                yield 0;
-            // No default case since class is sealed.
-        };
-    }
-
-    String recordPatternAccessor(Object obj) {
-        try {
-            return obj instanceof Checked(int v) ? "value " + v : "other";
-        // It is not possible to reference or catch it, as it doesn't exists at all bellow Java 21
-        /*} catch (MatchException e) {
-          return "MatchException!!" + e.toString();
-        */
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            // Never, the exception is wrapped
-            return "not wrapped: " + e;
-        } catch (RuntimeException e) {
-            return e.getClass().getSimpleName() + ": " + e.getMessage();
-        }
-    }
-
-    void unconditionalPattern(String str) {
-        // Unconditional pattern - String is always a CharSequence (for non-null)
-        if (str instanceof CharSequence cs) {
-            System.out.println(cs.length());
-        }
-    }
-
-    // Unconditional with inferred type
-    <T> void unconditionalPatternObject(T str) {
-        if (str instanceof Shape o) {
-            System.out.println(o.hashCode());
-        }
-    }
+/** Another top-level class of the file, which is converted after the records of the first one. */
+class Java21Helper {
+  static String describe(Object o) {
+    return switch (o) {
+      case Java21FeaturesExample.Point(int x, int y) when x < 0 -> "negative";
+      case Java21FeaturesExample.Point p -> "point";
+      default -> "other";
+    };
+  }
 }
