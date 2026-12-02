@@ -81,7 +81,7 @@ public class JabelCompilerPlugin implements Plugin {
       // We can't always be lucky ¯\_(ツ)_/¯
       System.err.println("WARNING: Failed to open compiler packages!");
       System.err.println("WARNING: Please add the following arguments to the command:");
-      for (String p : new String[] {"api", "code", "comp", "tree", "util", "jvm"})
+      for (String p : new String[] {"api", "code", "comp", "resources", "tree", "util", "jvm"})
         System.err.println("WARNING:   --add-opens=jdk.compiler/com.sun.tools.javac." + p + "=ALL-UNNAMED");
       throw new RuntimeException(th);
     }
