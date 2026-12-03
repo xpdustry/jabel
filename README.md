@@ -1,4 +1,4 @@
-# Jabel - Use modern Java 9-25 syntax when targeting Java 8
+# Jabel - Use modern Java 9-28 syntax when targeting Java 8
 
 > Because life is too short to wait for your users to upgrade their Java!
 
@@ -39,7 +39,7 @@ the result's classfile version, because the compilation phase will be done with 
 Please remember that Jabel is not magic! It does its best to adapt the syntax transformation, according to the currently used JDK. <br>
 So yes, in specific cases, the syntax transformation is more efficient than the compiler's, but most of the time, it's not as efficient as JDK+JVM implementation. 
 
-Jabel has been tested with Oracle JDKs, on versions 8, 9, 12, 16, 17, 19, 21 and 25. <br>
+Jabel has been tested with Oracle JDKs, on versions 8, 9, 12, 16, 17, 19, 21, 25 and 28 (EA). <br>
 In the vast majority of cases, everything works correctly. However, if you encounter a problem with another version or JDK, feel free to [open an issue](https://github.com/xpdustry/jabel/issues/new).
 
 
@@ -108,7 +108,7 @@ void main(String... args) {
 === Jabel Feature Examples ===
 
 --- Java 9 Features ---
-features: [A][b] Hello c! used closed
+features: \[A][b] Hello c! used closed
 
 --- Java 10 Features ---
 inferred types: [item0, item1, item2] 15

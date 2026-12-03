@@ -43,6 +43,8 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
   private static Method RESOLVE_BINARY;
   /** Because we're compiling with Java 25, the old method (without guards) doesn't exist. */
   private static Method LEGACY_MAKE_CASE;
+  /** {@code Types.isUnconditionallyExact()} is named {@code isUnconditionallyExactTypeBased()} after Java 25. */
+  private static Method IS_EXACT;
   /** Some internal states to avoid getting errors every time we try to use a missing feature. */
   private static boolean GUARD = true, CONSTANT_CASE = true;
 
@@ -111,6 +113,20 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
       catch (LinkageError ignored) { CONSTANT_CASE = false; }
     }
     return lit; // Java 17-18
+  }
+
+  public boolean isUnconditionallyExact(Type source, Type target) {
+    try {
+      if (IS_EXACT == null)
+        IS_EXACT = Arrays.stream(Types.class.getMethods())
+                         .filter(m -> m.getName().equals("isUnconditionallyExact") ||
+                                      m.getName().equals("isUnconditionallyExactTypeBased"))
+                         .findFirst()
+                         .orElseThrow(NoSuchMethodException::new);
+      return (boolean)IS_EXACT.invoke(types, source, target);
+    } catch (Exception e) {
+      throw new IllegalStateException("[jabel] Failed to check exactness of " + source + " to " + target, e);
+    }
   }
 
   /** For values missing in Java 25. */
@@ -521,7 +537,7 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     Type source = target.isPrimitive() ? target : types.unboxedType(target);
     if (!source.isPrimitive() || !target.isPrimitive() && !type.isPrimitive()) return;
     if (types.isSameType(source, type)) return;
-    if (!types.isUnconditionallyExact(source, type))
+    if (!isUnconditionallyExact(source, type))
       log.error(pattern, Errors.ProcMessager("[jabel] primitive pattern exactness is not supported: " + pattern));
   }
 

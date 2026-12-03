@@ -6,6 +6,7 @@ import java.lang.invoke.*;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.reflect.Field;
 import java.util.Arrays;
+import java.util.Set;
 
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.Plugin;
@@ -99,12 +100,14 @@ public class JabelCompilerPlugin implements Plugin {
       // List of features that are impossible or too difficult to adapt.
       String[] blacklist = {
         "MODULES",              // Extremely difficult as initialization is done very early
+        "REDUNDANT_STRICTFP",   // Just a warning
         "STRING_TEMPLATES",     // Appeared on Java 21 and removed on Java 23 because of a confusing design
         "MODULE_IMPORTS",       // Needs the modules system
         "JAVA_BASE_TRANSITIVE", // Needs the modules system
+        "VALUE_CLASSES",        // Not possible on Java 28 as it changes the == operator
       };
 
-      // We don't care, enable everything except few ones
+      // We don't care, just enable everything except few ones
       for (Source.Feature feat : Source.Feature.values()) {
         if (Arrays.asList(blacklist).contains(feat.name())) continue;
         // Special case to not allow '_' being a referenceable name
@@ -144,14 +147,27 @@ public class JabelCompilerPlugin implements Plugin {
 
   /** Removes warnings about preview features. */
   static void removeUnwantedWarnings(Context context) {
-    Log.instance(context).new DiscardDiagnosticHandler() {
-      @Override
-      public void report(JCDiagnostic diag) {
-        String code = diag.getCode();
-        if (code.startsWith("compiler.warn.preview") || code.startsWith("compiler.note.preview")) return;
-        prev.report(diag);
+    try {
+      Log.instance(context).new DiscardDiagnosticHandler() {
+        @Override
+        public void report(JCDiagnostic diag) {
+          String code = diag.getCode();
+          if (code.startsWith("compiler.warn.preview") || code.startsWith("compiler.note.preview")) return;
+          prev.report(diag);
+        }
+      };
+    } catch (LinkageError e) {
+      // DiagnosticHandler#report() is final on Java 26+, so suppress linting instead
+      try {
+        Lint lint = Lint.instance(context);
+        lint.isSuppressed(Lint.LintCategory.PREVIEW); // Force lazy initialization of its values
+        ((Set<?>)unsafe.getObject(lint, unsafe.objectFieldOffset(Lint.class.getDeclaredField("suppressedValues"))))
+                       .remove(Lint.LintCategory.PREVIEW);
+      } catch (Exception ignored) {
+        System.err.println("WARNING: Failed to suppress preview warnings. "
+                         + "Do not worry if you see weird messages.");
       }
-    };
+    }
   }
 
   static boolean patchPreview(Context context) {
@@ -162,8 +178,8 @@ public class JabelCompilerPlugin implements Plugin {
       // Enable preview features
       Field enabledField = Preview.class.getDeclaredField("enabled");
       unsafe.putBoolean(Preview.instance(context), unsafe.objectFieldOffset(enabledField), true);
-    } catch (Exception e) {
-      System.err.println("WARNING: Failed to enable preview features.");
+    } catch (Exception ignored) {
+      System.err.println("WARNING: Failed to force enable preview features.");
       return false;
     }
 
@@ -183,7 +199,10 @@ public class JabelCompilerPlugin implements Plugin {
       Field previewField = ClassWriter.class.getDeclaredField("preview");
       ClassWriter writer = ClassWriter.instance(context);
       unsafe.putObject(writer, unsafe.objectFieldOffset(previewField), Preview.instance(new Context()));
-    } catch (Exception ignored) {}
+    } catch (Exception ignored) {
+      System.err.println("WARNING: Failed to suppress preview flag in class files. "
+                       + "Preview features will need to be enabled when running program.");
+    }
 
     return true;
   }
