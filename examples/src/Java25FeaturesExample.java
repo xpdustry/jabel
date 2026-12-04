@@ -1,5 +1,10 @@
 // Examples made by Claude Opus 4.6
 
+import java.util.Date;
+import module java.base;
+import module java.sql;
+
+
 /**
  * Examples of Java 25 features: <br>
  *
@@ -22,6 +27,16 @@
  *     super(processed);
  *   }
  * }
+ * </pre>
+ * <p>
+ * <strong>MODULE_IMPORTS</strong>
+ * <pre>
+ * // Source (Java 25+):
+ * import module java.sql;
+ * Connection connection;
+ *
+ * // Decompiled (Java 8):
+ * java.sql.Connection connection;
  * </pre>
  * <p>
  * <strong>Instance main methods (JEP 512)</strong>
@@ -129,6 +144,11 @@ public class Java25FeaturesExample {
     return prologue.value + ", " + locals.value + " " + locals.label + " " + locals.ratio + ", " +
            new SpoofChild(99) + ", " + new SpoofChild(new Object[] {1}) + ", " +
            new SpoofChild(new Object[] {5}, null) + ", " + new SpoofChild("7");
+  }
+
+  static String moduleImports() {
+    List<Object> list = new ArrayList<>(Arrays.asList(new Date(0).getClass(), Types.INTEGER, Level.INFO));
+    return list.stream().map(String::valueOf).collect(Collectors.joining(", "));
   }
 }
 

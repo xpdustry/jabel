@@ -13,6 +13,7 @@ class Main {
 
     System.out.println("\n--- Java 9 Features ---");
     check("features", "[A][b] Hello c! used closed", new Java9FeaturesExample().features());
+    check("module", "descriptor 53, class 52", Java9FeaturesExample.moduleVersions());
 
     System.out.println("\n--- Java 10 Features ---");
     check("inferred types", "[item0, item1, item2] 15", new Java10FeaturesExample().inferredTypes());
@@ -111,6 +112,7 @@ class Main {
 
     System.out.println("\n--- Java 25 Features ---");
     check("constructors", "20, 14 10/4 2.5, 99, 0 spoofed, 5 spoofed, 7", Java25FeaturesExample.constructors());
+    check("module imports", "class java.util.Date, 4, INFO", Java25FeaturesExample.moduleImports());
     // An inherited one runs with an instance of the launched class
     check("inherited instance main", "MainChild", Java25FeaturesExample.launch(MainChild.class));
     // Needs reflection, since an implicit classes cannot be referenced

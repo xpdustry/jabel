@@ -1,6 +1,6 @@
 // Examples made by Claude Opus 4.5
 
-import java.io.Closeable;
+import java.io.*;
 import java.util.*;
 
 
@@ -46,6 +46,16 @@ import java.util.*;
  *
  * // Decompiled (Java 8): same code (private methods in interfaces supported in bytecode)
  * </pre>
+ * <p>
+ * <strong>MODULES</strong>
+ * <pre>
+ * // Source (Java 9+), in module-info.java:
+ * module jabel.examples {
+ *   requires java.sql;
+ * }
+ *
+ * // Decompiled (Java 8): same descriptor with the Java 9 version, which is ignored
+ * </pre>
  */
 public class Java9FeaturesExample {
   interface WithPrivateMethods {
@@ -74,5 +84,17 @@ public class Java9FeaturesExample {
       log.append("used ");
     }
     return join(upper, Arrays.asList("b")) + " " + new WithPrivateMethods() {}.greet("c") + " " + log;
+  }
+
+  static String moduleVersions() throws IOException {
+    return "descriptor " + version("module-info.class") + ", class " + version("Java9FeaturesExample.class");
+  }
+
+  private static int version(String file) throws IOException {
+    InputStream in = Java9FeaturesExample.class.getResourceAsStream(file);
+    try (in) {
+      in.skip(7);
+      return in.read();
+    }
   }
 }

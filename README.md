@@ -109,6 +109,7 @@ void main(String... args) {
 
 --- Java 9 Features ---
 features: \[A][b] Hello c! used closed
+module: descriptor 53, class 52
 
 --- Java 10 Features ---
 inferred types: [item0, item1, item2] 15
@@ -153,6 +154,7 @@ unnamed patterns: string s | int 2 | other | number | other
 
 --- Java 25 Features ---
 constructors: 20, 14 10/4 2.5, 99, 0 spoofed, 5 spoofed, 7
+module imports: class java.util.Date, 4, INFO
 Bridged entry point
 inherited instance main: MainChild
 Implicit classes work!
