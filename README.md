@@ -52,7 +52,7 @@ repositories {
 }
 
 dependencies {
-    annotationProcessor "com.xpdustry:jabel:1.1.2"
+    annotationProcessor "com.xpdustry:jabel:1.2.0"
 }
 
 compileJava {
@@ -71,7 +71,7 @@ compileJava {
 Short version:
 ```gradle
 repositories { maven { url "https://maven.xpdustry.com/releases" } }
-dependencies.annotationProcessor "com.xpdustry:jabel:1.1.2"
+dependencies.annotationProcessor "com.xpdustry:jabel:1.2.0"
 compileJava.options.release = 8
 ```
 
@@ -94,9 +94,9 @@ $ ./gradlew clean examples:run
 
 > Task :compileJava
 WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
-WARNING: sun.misc.Unsafe::staticFieldOffset has been called by com.xpdustry.jabel.JabelCompilerPlugin (./jabel/build/libs/jabel-1.1.2.jar)
-WARNING: Please consider reporting this to the maintainers of class com.xpdustry.jabel.JabelCompilerPlugin
-WARNING: sun.misc.Unsafe::staticFieldOffset will be removed in a future release
+WARNING: sun.misc.Unsafe::staticFieldBase has been called by com.xpdustry.jabel.UnsafeUtils (./jabel/build/libs/jabel-1.2.0.jar)
+WARNING: Please consider reporting this to the maintainers of class com.xpdustry.jabel.UnsafeUtils
+WARNING: sun.misc.Unsafe::staticFieldBase will be removed in a future release
 
 > Task :examples:compileJava
 ./jabel/examples/src/Java25FeaturesExample2.java:32: warning: [jabel] possible entry point cannot be adapted due to a signature duplication. 'Java25FeaturesExample2' cannot therefore be used as an entry point in a JVM below Java 25.

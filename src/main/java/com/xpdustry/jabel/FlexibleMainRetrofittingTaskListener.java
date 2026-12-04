@@ -41,12 +41,12 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
   // region compiler compatibility
 
   /** The Scope API is different below Java 9. */
-  public static final boolean UNSUPPORTED;
+  public static final boolean UNAVAILABLE;
   static {
     boolean b = false;
     try { b = Symbol.class.getMethod("members").getReturnType() == Scope.class; }
     catch (Exception ignored) {}
-    UNSUPPORTED = b;
+    UNAVAILABLE = b;
   }
 
   // end region
@@ -85,7 +85,7 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
   @Override
   public void finished(TaskEvent e) {
     // The classes are completed, but not yet attributed
-    if (UNSUPPORTED || e.getKind() != TaskEvent.Kind.ENTER) return;
+    if (UNAVAILABLE || e.getKind() != TaskEvent.Kind.ENTER) return;
     if (!(e.getCompilationUnit() instanceof JCCompilationUnit)) return;
 
     for (JCTree def : ((JCCompilationUnit)e.getCompilationUnit()).defs) {
