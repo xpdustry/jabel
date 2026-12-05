@@ -333,6 +333,12 @@ public class Java21FeaturesExample {
       };
       default -> -1;
     } > 0) condition = "positive";
+    // As a condition, assigning a variable used by the branch
+    String first;
+    if (switch (obj) {
+      case String s -> (first = s.substring(0, 1)) != null;
+      default -> false;
+    }) condition += " " + first;
     // In the arguments of chained calls, which must evaluate the selector once
     calls = 0;
     Function<Object, Integer> lambda = x -> new Builder().add(1).add(switch (count(x)) {
@@ -342,6 +348,19 @@ public class Java21FeaturesExample {
     }).add(4).n;
     int args = lambda.apply(obj);
     return ternary + " " + assigned + ", " + condition + ", " + args + ", " + calls + " call";
+  }
+
+  String edgeCases(Object obj) {
+    // Empty cases falling through, which cannot use their bindings
+    switch (obj) {
+      case Integer i:
+      case String s:
+      case Object o:
+    }
+    return switch (null) {
+      case null -> "null selector";
+      default -> "other";
+    };
   }
 
   String withoutPatterns(Answer answer) {

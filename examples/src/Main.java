@@ -92,10 +92,11 @@ class Main {
                                               Java21FeaturesExample.FIELD_CALLS + " " +
                                               Java21FeaturesExample.Init.MSG);
     check("contexts",
-          "<string 8> string 8, positive, 8, 1 call | <string 2> string 2, not positive, 7, 1 call | " +
+          "<string 8> string 8, positive a, 8, 1 call | <string 2> string 2, not positive a, 7, 1 call | " +
           "not a char sequence unassigned, not positive, 5, 1 call | " +
           "<other> other, not positive, 5, 1 call | NullPointerException",
           each(java21::contexts, "abcdefgh", "ab", 3, new StringBuilder("sb"), null));
+    check("edge cases", "null selector | null selector | null selector", each(java21::edgeCases, 1, "", 1.5));
     check("without patterns", "yes | no | NullPointerException",
           each(java21::withoutPatterns, Java21FeaturesExample.Vote.YES, Java21FeaturesExample.Vote.NO, null));
     check("other top-level class", "negative | point | other",

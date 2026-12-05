@@ -61,7 +61,7 @@ public class Java25FeaturesExample {
   String str;
   static String launched;
 
-  void main() {
+  void main() throws Exception {
     System.out.println("Bridged entry point");
     str = "";
     launched = getClass().getSimpleName();

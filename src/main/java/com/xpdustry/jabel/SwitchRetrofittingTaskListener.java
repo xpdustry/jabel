@@ -360,7 +360,11 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     boolean nullCheck = !hasNull && !sel.type.isPrimitive();
     VarSymbol sym = nullCheck ? null : getLocalVar(sel);
     if (sym != null) return sym;
-    JCVariableDecl var = makeVar(types.erasure(sel.type), Flags.FINAL, nullCheck ? attr.makeNullCheck(sel) : sel);
+    JCVariableDecl var = makeVar(
+      sel.type.hasTag(TypeTag.BOT) ? syms.objectType : types.erasure(sel.type),
+      Flags.FINAL,
+      nullCheck ? attr.makeNullCheck(sel) : sel
+    );
     defs.append(var);
     return var.sym;
   }
@@ -476,7 +480,8 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     Type type = var.sym.type;
     boolean test = !isUnconditional(var, sel.type);
     if (test && (sel.type.isPrimitive() || type.isPrimitive())) return makeTypeTest(make.Ident(sel), pattern);
-    if (!var.name.isEmpty()) c.stats = c.stats.prepend(make.VarDef(var.sym, make.Ident(sel)));
+    if (!var.name.isEmpty() && c.stats.nonEmpty())
+      c.stats = c.stats.prepend(make.VarDef(var.sym, make.Ident(sel)));
     return test ? makeTypeTest(make.Ident(sel), make.Type(types.erasure(type))) : null;
   }
 
@@ -489,9 +494,10 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
         var.type.hasTag(TypeTag.BOOLEAN) ? make.Literal(false) :
         make.TypeCast(var.type, make.Literal(0))
       ));
-      LetExpr let = makeLetExpr(List.of(make.Assignment(var, make.Ident(e.getKey()))), make.Literal(true));
-      let.needsCond = true; // Only tests the literal
-      cond = makeAnd(cond, let);
+      cond = makeAnd(
+        cond,
+        makeLetExpr(List.of(make.Assignment(var, make.Ident(e.getKey()))), make.Literal(true))
+      );
     }
     return cond;
   }
@@ -531,8 +537,8 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     }
 
     JCVariableDecl var = getPatternVar(pattern);
-    if (var == null) return;
-    Type type = var.sym.type;
+    Type type = var != null ? var.sym.type : pattern.type;
+    if (type == null) return;
     // Only with a primitive, or boxed, value, and a primitive in the test
     Type source = target.isPrimitive() ? target : types.unboxedType(target);
     if (!source.isPrimitive() || !target.isPrimitive() && !type.isPrimitive()) return;
@@ -643,6 +649,7 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
     LetExpr tree = make.LetExpr(defs, expr);
     // Without the constant value, else the compiler would only keep the value
     tree.type = expr.type.baseType();
+    tree.needsCond = true; // Else the variables assigned by a condition are lost
     return tree;
   }
 

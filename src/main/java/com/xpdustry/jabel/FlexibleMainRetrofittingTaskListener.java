@@ -89,7 +89,7 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
     if (!(e.getCompilationUnit() instanceof JCCompilationUnit)) return;
 
     for (JCTree def : ((JCCompilationUnit)e.getCompilationUnit()).defs) {
-      if (def instanceof JCClassDecl && ((JCClassDecl)def).sym != null) 
+      if (def instanceof JCClassDecl && ((JCClassDecl)def).sym != null)
         transformClass((JCClassDecl)def);
     }
   }
@@ -160,7 +160,7 @@ public class FlexibleMainRetrofittingTaskListener implements TaskListener {
     MethodSymbol bridge = new MethodSymbol(
       Flags.PUBLIC | Flags.STATIC | Flags.SYNTHETIC,
       main,
-      new MethodType(List.of(stringArray), syms.voidType, List.nil(), syms.methodClass),
+      new MethodType(List.of(stringArray), syms.voidType, List.of(syms.throwableType), syms.methodClass),
       tree.sym
     );
     VarSymbol param = new VarSymbol(Flags.PARAMETER, args, stringArray, bridge);
