@@ -51,6 +51,7 @@ public class FeaturesRetrofittingTaskListener implements TaskListener {
 
   public void forceSourceFeatures() {
     List<String> blacklist = Arrays.asList(
+      "MODULES",            // Only enabled when needed
       "REDUNDANT_STRICTFP", // Just a warning
       "STRING_TEMPLATES",   // Appeared on Java 21 and removed on Java 23 because of a confusing design
       "VALUE_CLASSES"       // Not possible on Java 28 as it changes the == operator
@@ -68,8 +69,8 @@ public class FeaturesRetrofittingTaskListener implements TaskListener {
       // We don't care, just enable everything except few ones
       for (Source.Feature feat : Source.Feature.values()) {
         if (blacklist.contains(feat.name())) continue;
-        // Special cases to not allow '_' being a referenceable name, and to not apply modules to other compilations
-        if (feat.name().equals("UNDERSCORE_IDENTIFIER") || feat.name().equals("MODULES"))
+        // Special cases to not allow '_' being a referenceable name
+        if (feat.name().equals("UNDERSCORE_IDENTIFIER"))
           UnsafeUtils.set(feat, "minLevel", Source.JDK9);
         else if (UnsafeUtils.<Source>get(feat, "minLevel").ordinal() > Source.JDK8.ordinal())
           UnsafeUtils.set(feat, "minLevel", Source.JDK8);

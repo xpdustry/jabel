@@ -2,6 +2,7 @@ package com.xpdustry.jabel;
 
 import java.lang.invoke.*;
 import java.lang.invoke.MethodHandles.Lookup;
+import java.util.HashSet;
 import java.util.Map;
 
 import javax.lang.model.SourceVersion;
@@ -11,10 +12,12 @@ import com.sun.source.util.TaskEvent;
 import com.sun.source.util.TaskListener;
 import com.sun.tools.javac.code.*;
 import com.sun.tools.javac.code.Symbol.ModuleSymbol;
+import com.sun.tools.javac.comp.Modules;
 import com.sun.tools.javac.comp.Resolve;
 import com.sun.tools.javac.jvm.ClassWriter;
 import com.sun.tools.javac.jvm.Target;
 import com.sun.tools.javac.main.Arguments;
+import com.sun.tools.javac.model.JavacElements;
 import com.sun.tools.javac.parser.ParserFactory;
 import com.sun.tools.javac.resources.CompilerProperties.Errors;
 import com.sun.tools.javac.util.*;
@@ -40,17 +43,21 @@ public class ModulesRetrofittingTaskListener implements TaskListener {
     if (UNAVAILABLE || Source.toSourceVersion(Source.instance(context)).ordinal() >= 9) return;
     // Allows modules syntax just on the parser
     UnsafeUtils.set(ParserFactory.instance(context), "source", Source.lookup("9"));
-    // JDK 9 fix due to sym files
-    if (SourceVersion.latest().ordinal() == 9) {
-      if (Arguments.instance(context).getFileObjects().stream()
-                   .anyMatch(f -> f.isNameCompatible("module-info", JavaFileObject.Kind.SOURCE)))
-        Log.instance(context).error(Errors.ProcMessager("[jabel] modules are not supported with JDK 9"));
-      else UnsafeUtils.set(Resolve.instance(context), "allowModules", false);
-      return;
-    }
 
-    enableModules();
-    findModules();
+    // Not enabled for a project without descriptor
+    if (Arguments.instance(context).getFileObjects().stream()
+                 .noneMatch(f -> f.isNameCompatible("module-info", JavaFileObject.Kind.SOURCE))) {
+      UnsafeUtils.set(Modules.instance(context), "allowModules", false);
+      UnsafeUtils.set(Resolve.instance(context), "allowModules", false);
+      UnsafeUtils.set(JavacElements.instance(context), "allowModules", false);
+      importModules();
+    // JDK 9 cannot read the sym files with modules
+    } else if (SourceVersion.latest().ordinal() == 9) {
+      Log.instance(context).error(Errors.ProcMessager("[jabel] modules are not supported with JDK 9"));
+    } else {
+      enableModules();
+      findModules();
+    }
   }
 
   @Override
@@ -64,6 +71,19 @@ public class ModulesRetrofittingTaskListener implements TaskListener {
 
   @Override
   public void finished(TaskEvent e) {}
+
+  /** Handles {@code import module <name>;}. */
+  public void importModules() {
+    finder.findModule(syms.enterModule(names.java_base)); // Finds all the modules of the JDK
+    syms.noModule.readModules = new HashSet<>(syms.getAllModules());
+    for (ModuleSymbol m : syms.noModule.readModules) {
+      m.completer = Symbol.Completer.NULL_COMPLETER;
+      finder.findModule(m).module_info.complete();
+      m.module_info.owner = (Symbol)(Object)syms.noModule; // Where to find its annotations
+    }
+    UnsafeUtils.<Map<Name, ModuleSymbol>>get(syms, "modules")
+               .put(syms.java_base.name, syms.enterModule(names.java_base));
+  }
 
   /** Completes the {@code java.base} module. */
   public void enableModules() {
