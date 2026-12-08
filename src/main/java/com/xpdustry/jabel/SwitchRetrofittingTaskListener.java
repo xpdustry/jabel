@@ -45,6 +45,8 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
   private static Method LEGACY_MAKE_CASE;
   /** {@code Types.isUnconditionallyExact()} is named {@code isUnconditionallyExactTypeBased()} after Java 25. */
   private static Method IS_EXACT;
+  /** {@link Flags#BLOCK} changed on Java 28. */
+  private static final int BLOCK = UnsafeUtils.<Integer>get(Flags.class, "BLOCK");
   /** Some internal states to avoid getting errors every time we try to use a missing feature. */
   private static boolean GUARD = true, CONSTANT_CASE = true;
 
@@ -227,7 +229,7 @@ public class SwitchRetrofittingTaskListener implements TaskListener {
         currentOwner = TreeInfo.symbolFor(tree);
       // An initializer block is owned by a fake method
       else if (currentOwner instanceof ClassSymbol && tree instanceof JCBlock)
-        currentOwner = new MethodSymbol(TreeInfo.flags(tree) | Flags.BLOCK, names.empty, null, currentOwner);
+        currentOwner = new MethodSymbol(TreeInfo.flags(tree) | BLOCK, names.empty, null, currentOwner);
 
       try { return super.translate(tree); }
       finally { currentOwner = prev; }

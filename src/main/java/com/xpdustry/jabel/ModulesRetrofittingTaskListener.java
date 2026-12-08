@@ -72,7 +72,7 @@ public class ModulesRetrofittingTaskListener implements TaskListener {
   @Override
   public void finished(TaskEvent e) {}
 
-  /** Handles {@code import module <name>;}. */
+  /** Populates modules. */
   public void importModules() {
     finder.findModule(syms.enterModule(names.java_base)); // Finds all the modules of the JDK
     syms.noModule.readModules = new HashSet<>(syms.getAllModules());
