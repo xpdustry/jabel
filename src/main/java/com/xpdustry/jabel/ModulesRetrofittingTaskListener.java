@@ -14,6 +14,7 @@ import com.sun.tools.javac.code.*;
 import com.sun.tools.javac.code.Symbol.ModuleSymbol;
 import com.sun.tools.javac.comp.Modules;
 import com.sun.tools.javac.comp.Resolve;
+import com.sun.tools.javac.jvm.ClassReader;
 import com.sun.tools.javac.jvm.ClassWriter;
 import com.sun.tools.javac.jvm.Target;
 import com.sun.tools.javac.main.Arguments;
@@ -29,6 +30,7 @@ public class ModulesRetrofittingTaskListener implements TaskListener {
   protected final Symtab syms;
   protected final Names names;
   protected final Target target;
+  protected final ClassReader reader;
   protected final ClassWriter writer;
   protected final ModuleFinder finder;
 
@@ -36,6 +38,7 @@ public class ModulesRetrofittingTaskListener implements TaskListener {
     syms = Symtab.instance(context);
     names = Names.instance(context);
     target = Target.instance(context);
+    reader = ClassReader.instance(context);
     writer = ClassWriter.instance(context);
     finder = UNAVAILABLE ? null : ModuleFinder.instance(context);
 
@@ -76,10 +79,17 @@ public class ModulesRetrofittingTaskListener implements TaskListener {
   public void importModules() {
     finder.findModule(syms.enterModule(names.java_base)); // Finds all the modules of the JDK
     syms.noModule.readModules = new HashSet<>(syms.getAllModules());
-    for (ModuleSymbol m : syms.noModule.readModules) {
-      m.completer = Symbol.Completer.NULL_COMPLETER;
-      finder.findModule(m).module_info.complete();
-      m.module_info.owner = (Symbol)(Object)syms.noModule; // Where to find its annotations
+    // Skips modules annotations
+    Map<Name, Object> readers = UnsafeUtils.get(reader, "attributeReaders");
+    Object annotations = readers.remove(names.RuntimeVisibleAnnotations);
+    try {
+      for (ModuleSymbol m : syms.noModule.readModules) {
+        m.completer = Symbol.Completer.NULL_COMPLETER;
+        finder.findModule(m).module_info.complete();
+        m.module_info.owner = (Symbol)(Object)syms.noModule; // Where to find its annotations
+      }
+    } finally {
+      readers.put(names.RuntimeVisibleAnnotations, annotations);
     }
     UnsafeUtils.<Map<Name, ModuleSymbol>>get(syms, "modules")
                .put(syms.java_base.name, syms.enterModule(names.java_base));

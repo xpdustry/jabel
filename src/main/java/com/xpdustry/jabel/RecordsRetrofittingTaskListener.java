@@ -1,8 +1,5 @@
 package com.xpdustry.jabel;
 
-import java.util.HashSet;
-import java.util.Set;
-
 import com.sun.source.util.TaskEvent;
 import com.sun.source.util.TaskListener;
 import com.sun.tools.javac.code.*;
@@ -22,7 +19,6 @@ public class RecordsRetrofittingTaskListener implements TaskListener {
   protected final Log log;
   protected final Attr attr;
   protected final Enter enter;
-  protected final Set<ClassSymbol> records = new HashSet<>();
 
   public RecordsRetrofittingTaskListener(Context context) {
     make = TreeMaker.instance(context);
@@ -38,15 +34,7 @@ public class RecordsRetrofittingTaskListener implements TaskListener {
   public void started(TaskEvent e) {
     if (e.getKind() == TaskEvent.Kind.ENTER && e.getCompilationUnit() instanceof JCCompilationUnit) {
       new RecordsScanner().scan((JCCompilationUnit)e.getCompilationUnit());
-      return;
     }
-    if (e.getKind() != TaskEvent.Kind.GENERATE || !(e.getTypeElement() instanceof ClassSymbol)) return;
-
-    // Remove the flag to not write it in the files, as ASM cannot read it.
-    ClassSymbol sym = (ClassSymbol)e.getTypeElement();
-    if ((sym.flags_field & Flags.RECORD) == 0) return;
-    sym.flags_field &= ~Flags.RECORD;
-    records.add(sym);
   }
 
   @Override
@@ -57,12 +45,7 @@ public class RecordsRetrofittingTaskListener implements TaskListener {
         if (def instanceof JCClassDecl && ((JCClassDecl)def).sym == e.getTypeElement())
           new RecordsScanner().scan(def);
       }
-      return;
     }
-
-    if (e.getKind() != TaskEvent.Kind.GENERATE || !records.remove(e.getTypeElement())) return;
-    // Rewrite flag to not break record patterns
-    ((ClassSymbol)e.getTypeElement()).flags_field |= Flags.RECORD;
   }
 
 

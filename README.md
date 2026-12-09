@@ -7,40 +7,55 @@
 While Java is evolving and introduces new language features, the majority of OSS libraries
 are still using Java 8 as their target because it still dominates.
 
-But, since most of features after Java 8 did not require a change in the bytecode,
+But since most of features after Java 8 did not require a change in the bytecode,
 `javac` could emit Java 8 bytecode even when compiling Java 12 sources.
 
 
 ## How Jabel works
 Although Jabel is a javac compiler plugin, it does not run any processing,
-but instruments the java compiler classes and makes it treat some new Java 9+ languages features
-as they were supported in Java 8.
+but instruments the Java compiler classes and makes it treat some new Java 9+ language features
+as if they were supported in Java 8.
 
 The result is a valid Java 8 bytecode for your switch expressions, `var` declarations,
 and other features unavailable in Java 8.
 
 
 ## Why it works
-The JVM has evolved a lot for the past years. However, most language features
-that were added are simply a syntatic sugar. <br>
-They do not require new bytecode, hence can be compiled to the Java 8.
+The JVM has evolved a lot over the past years. However, most language features
+that were added are simply a syntactic sugar. <br>
+They do not require new bytecode, hence can be compiled to Java 8.
 
-But, since the Java language was always bound to the JVM development, new language features
+But since the Java language was always bound to the JVM development, new language features
 require the same target as the JVM because they get released altogether.  
 
-As was previously described, Jabel makes the compiler think that certain features were developed
-for Java 8, and removes the checks that otherwise will report them as invalid for the target.
+As previously described, Jabel makes the compiler think that certain features were developed
+for Java 8, and removes the checks that would otherwise report them as invalid for the target.
 
 It is important to understand that it will use the same desugaring code as for Java 9+ but won't change
-the result's classfile version, because the compilation phase will be done with Java 8 target.
+the result's class file version, because the compilation phase will be done with a Java 8 target.
 
 
 ## Limitations
 Please remember that Jabel is not magic! It does its best to adapt the syntax transformation, according to the currently used JDK. <br>
-So yes, in specific cases, the syntax transformation is more efficient than the compiler's, but most of the time, it's not as efficient as JDK+JVM implementation. 
+So yes, in specific cases, it is more efficient than the compiler, but most of the time, it's not as efficient as the JDK+JVM implementation. 
 
+
+### Compatibility
 Jabel has been tested with Oracle JDKs, on versions 8, 9, 12, 16, 17, 19, 21, 25 and 28 (EA). <br>
 In the vast majority of cases, everything works correctly. However, if you encounter a problem with another version or JDK, feel free to [open an issue](https://github.com/xpdustry/jabel/issues/new).
+
+
+### Records and sealed classes
+Jabel keeps the `Record` and `PermittedSubclasses` attributes in the class files to help incremental compilation or whatever, for record patterns and exhaustive pattern-matching switches. But tools like Android's D8 or ASM8 cannot process them in a Java 8 class file. <br>
+To ensure compatibility, the `renameAttributes` option will rename them, at the cost of a possibly corrupted attribute order and lost record component annotations, if a relocation tool like Shadow is used after compilation.
+
+Moreover, a project without Jabel using another compiled with it cannot use some features like record patterns, because of unavailability of these for a Java 8 class file. <br>
+And as the project probably does not want to be compatible with Java 8 for whatever reason, the `onlyAttributes` option will only enable this compatibility without all the syntax transformations that Jabel usually does.
+
+To enable an option, use this snippet and replace `<option name>` with its name:
+```gradle
+compileJava.options.compilerArgs += "-Xplugin:jabel <option name>"
+```
 
 
 ## How to use
@@ -56,7 +71,7 @@ dependencies {
 }
 
 compileJava {
-    sourceCompatibility = 17 // for the IDE support
+    sourceCompatibility = 17 // for IDE support
     options.release = 8
 
     javaCompiler = javaToolchains.compilerFor {
@@ -89,7 +104,7 @@ test {
 ```
 
 Compile your project and verify that the result is still a valid Java 8 bytecode (52.0):
-```shell script
+```shell
 $ ./gradlew clean examples:run
 
 > Task :compileJava
